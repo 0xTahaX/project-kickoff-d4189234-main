@@ -280,6 +280,18 @@ export class PrismaFinanceRepository implements FinanceStore {
       accountCurrency: account.currency,
       targetCurrency: target?.currency ?? null,
     });
+    const [linkedPayment, linkedPlan] = await Promise.all([
+      db.installmentPayment.findFirst({
+        where: { transactionId: transaction.id, userId },
+        select: { id: true },
+      }),
+      db.installmentPlan.findFirst({
+        where: { downPaymentTransactionId: transaction.id, userId },
+        select: { id: true },
+      }),
+    ]);
+    if (linkedPayment || linkedPlan)
+      throw new ApiError(409, "INSTALLMENT_LINKED_TRANSACTION", "این تراکنش به یک پرداخت اقساط متصل است و از این مسیر قابل ویرایش نیست.");
     const data = this.transactionData(currency, transaction);
     const updated = await db.transaction.updateMany({
       where: { id: transaction.id, userId },
@@ -304,6 +316,16 @@ export class PrismaFinanceRepository implements FinanceStore {
   }
 
   async deleteTransaction(userId: string, id: string): Promise<boolean> {
+    const linked = await this.prisma.installmentPayment.findFirst({
+      where: { transactionId: id, userId },
+      select: { id: true },
+    });
+    const down = await this.prisma.installmentPlan.findFirst({
+      where: { downPaymentTransactionId: id, userId },
+      select: { id: true },
+    });
+    if (linked || down)
+      throw new ApiError(409, "INSTALLMENT_LINKED_TRANSACTION", "این تراکنش به یک پرداخت اقساط متصل است و قابل حذف نیست.");
     const result = await this.prisma.transaction.deleteMany({ where: { id, userId } });
     return result.count > 0;
   }

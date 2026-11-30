@@ -67,12 +67,18 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
     );
     return;
   }
+  if (dbCode === "P2003") {
+    sendError(response, 409, "LINKED_RECORD", "این رکورد به دادهٔ دیگری متصل است و قابل حذف نیست.");
+    return;
+  }
   if (dbCode === "P2025") {
     sendError(response, 404, "NOT_FOUND", "رکورد موردنظر پیدا نشد.");
     return;
   }
   console.error("Unhandled API error:", {
     name: error instanceof Error ? error.name : "UnknownError",
+    code: dbCode,
+    message: error instanceof Error ? error.message : "Unknown",
   });
   sendError(response, 500, "INTERNAL_ERROR", "خطای داخلی سرور رخ داد.");
 };

@@ -46,6 +46,19 @@ enum UserRole {
   ADMIN
 }
 
+// اقساط خرید یک تعهد مستقل از اقساط برنامهٔ پس‌انداز هستند.
+enum InstallmentFrequency {
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum InstallmentPlanStatus {
+  ACTIVE
+  CANCELLED
+  ARCHIVED
+}
+
 // کدها به ISO 4217 محدود و دقت اعشاری هر ارز صریح نگهداری می‌شود.
 model Currency {
   code             String             @id @db.Char(3)
@@ -58,6 +71,7 @@ model Currency {
   recurringPayments RecurringPayment[]
   debts            Debt[]
   assets           Asset[]
+  installmentPlans InstallmentPlan[]
 
   @@map("currencies")
 }
@@ -106,6 +120,9 @@ model User {
   recurringPayments  RecurringPayment[]
   debts              Debt[]
   assets             Asset[]
+  installmentPlans   InstallmentPlan[]
+  installmentSchedules InstallmentSchedule[]
+  installmentPayments InstallmentPayment[]
 
   @@index([phone])
   @@map("users")
@@ -207,6 +224,8 @@ model Transaction {
   account       Account         @relation("TransactionAccount", fields: [accountId, userId], references: [id, userId], onDelete: Cascade)
   target        Account?        @relation("TransactionTransferTarget", fields: [targetId, userId], references: [id, userId], onDelete: Restrict)
   category      Category?       @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  installmentPayment InstallmentPayment? @relation("InstallmentPaymentTransaction")
+  downPaymentPlan InstallmentPlan? @relation("InstallmentDownPaymentTransaction")
 
   @@index([userId, occurredAt])
   @@index([userId, categoryId, occurredAt])
@@ -314,4 +333,76 @@ model AdminAuditLog {
   @@index([actorId, createdAt])
   @@index([targetUserId, createdAt])
   @@map("admin_audit_logs")
+}
+
+// یک خرید اقساطی؛ خود طرح تراکنش هزینه نیست و فقط پرداخت‌های واقعی به دفتر می‌روند.
+model InstallmentPlan {
+  id                        String                @id @default(uuid()) @db.Uuid
+  userId                    String                @map("user_id") @db.Uuid
+  title                     String                @db.VarChar(160)
+  notes                     String                @default("") @db.VarChar(2000)
+  totalAmount               Decimal               @map("total_amount") @db.Decimal(20, 6)
+  downPayment               Decimal               @default(0) @map("down_payment") @db.Decimal(20, 6)
+  currency                  String                @db.Char(3)
+  installmentsCount         Int                   @map("installments_count")
+  frequency                 InstallmentFrequency
+  startDate                 DateTime              @map("start_date") @db.Date
+  firstDueDate              DateTime              @map("first_due_date") @db.Date
+  status                    InstallmentPlanStatus @default(ACTIVE)
+  downPaymentTransactionId  String?               @unique @map("down_payment_transaction_id") @db.Uuid
+  downPaymentPaidAt         DateTime?             @map("down_payment_paid_at") @db.Date
+  createdAt                 DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currencyInfo              Currency              @relation(fields: [currency], references: [code], onDelete: Restrict)
+  downPaymentTransaction    Transaction?          @relation("InstallmentDownPaymentTransaction", fields: [downPaymentTransactionId], references: [id], onDelete: Restrict)
+  schedules                 InstallmentSchedule[]
+  payments                  InstallmentPayment[]
+
+  @@index([userId, status, createdAt])
+  @@index([userId, firstDueDate])
+  @@map("installment_plans")
+}
+
+// سررسید برنامه‌ریزی‌شده؛ paidAmount در پرداخت‌های واقعی نگهداری می‌شود و از آن مشتق می‌شود.
+model InstallmentSchedule {
+  id        String               @id @default(uuid()) @db.Uuid
+  planId    String               @map("plan_id") @db.Uuid
+  userId    String               @map("user_id") @db.Uuid
+  sequence  Int
+  amount    Decimal              @db.Decimal(20, 6)
+  dueDate   DateTime             @map("due_date") @db.Date
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  plan      InstallmentPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments  InstallmentPayment[]
+
+  @@unique([planId, sequence])
+  @@index([userId, dueDate])
+  @@map("installment_schedules")
+}
+
+// پرداخت واقعی؛ transactionId یکتا مانع ایجاد دوبارهٔ تراکنش برای همان پرداخت می‌شود.
+model InstallmentPayment {
+  id             String             @id @default(uuid()) @db.Uuid
+  planId         String             @map("plan_id") @db.Uuid
+  scheduleId     String             @map("schedule_id") @db.Uuid
+  userId         String             @map("user_id") @db.Uuid
+  amount         Decimal            @db.Decimal(20, 6)
+  paidAt         DateTime           @map("paid_at") @db.Date
+  transactionId  String?            @unique @map("transaction_id") @db.Uuid
+  idempotencyKey String             @map("idempotency_key") @db.VarChar(80)
+  note           String             @default("") @db.VarChar(500)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  plan           InstallmentPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  schedule       InstallmentSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction    Transaction?       @relation("InstallmentPaymentTransaction", fields: [transactionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([planId, createdAt])
+  @@index([scheduleId, createdAt])
+  @@map("installment_payments")
 }

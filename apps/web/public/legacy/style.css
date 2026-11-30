@@ -1807,3 +1807,81 @@ tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 5%, transpar
 
 :root[data-theme="dark"] .drawer-user .avatar { color: #082410; }
 :root[data-theme="dark"] .brand { color: var(--color-text-primary); }
+
+/* Installments */
+.inst-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+.inst-plan { padding: 16px; }
+.inst-plan h3 { margin: 0 0 2px; font-size: 15px; }
+.inst-plan .top { align-items: flex-start; }
+.inst-plan-status, .inst-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.inst-active, .inst-upcoming { background: var(--color-info-background); color: var(--color-info); }
+.inst-completed, .inst-paid { background: var(--color-success-background); color: var(--color-success); }
+.inst-cancelled { background: var(--surface-2); color: var(--muted); }
+.inst-archived { background: var(--surface-2); color: var(--muted); }
+.inst-overdue { background: var(--color-danger-background); color: var(--color-danger); }
+.inst-partial { background: var(--color-warning-background); color: var(--color-warning); }
+.inst-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.inst-meta b { color: var(--text-primary); }
+.inst-detail { margin-bottom: 16px; }
+.inst-detail .kpi-grid { margin-top: 10px; }
+.inst-detail .data-table { font-size: 11.5px; }
+.inst-detail h4 { margin: 18px 0 8px; }
+.inst-detail .row { align-items: center; }
+
+/* Savings overview */
+.savings-overview { margin-bottom: 14px; }
+.savings-view-toggle { display: inline-flex; gap: 4px; }
+.savings-view-toggle button { min-height: 30px; padding: 4px 10px; font-size: 11px; }
+.savings-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.savings-overview-grid > div {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+}
+.savings-overview-grid small { display: block; color: var(--muted); font-size: 10.5px; }
+.savings-overview-grid b { display: block; margin-top: 2px; font-size: 12.5px; }
+.goal-purpose { margin: 0 0 6px; }
+.goal-purpose > small {
+  display: inline-block;
+  color: var(--muted);
+  font-size: 10px;
+  margin-bottom: 1px;
+}
+.goal-purpose .goal-desc { margin: 0; color: var(--text-secondary); }
+.goal-badges { display: flex; gap: 5px; margin: 2px 0 5px; flex-wrap: wrap; }
+.goal-card-simple { padding-bottom: 12px; }
+.goal-card-simple .goal-plan-brief { display: block; margin: 5px 0 8px; }
+.goal-card .goal-add { margin-top: 8px; }
+@media (max-width: 980px) {
+  .savings-overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .savings-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inst-meta { flex-direction: column; gap: 2px; }
+}

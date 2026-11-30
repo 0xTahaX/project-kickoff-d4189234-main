@@ -219,6 +219,7 @@ const newState = (cur = "تومان") => ({
   tx: [],
   budgets: {},
   groups: [],
+  savingsView: "detailed",
   goals: [],
   rec: [],
 });
@@ -332,6 +333,7 @@ const PAGE_ICONS = {
   dash: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   tx: '<path d="M4 7h16M4 12h10M4 17h16"/><path d="M17 15l3 2-3 2"/>',
   accounts: '<path d="M3 7h15a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><path d="M3 7V6a2 2 0 0 1 2-2h11"/><path d="M16 13h2"/>',
+  installments: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5M16 17l2 2 3-4"/>',
   reports: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h6M9 8h3"/>',  bud: '<path d="M4 5h16v14H4z"/><path d="M8 5v14M4 10h4M4 14h4"/>',
   goals: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v2M20 12h-2"/>',
   assets: '<path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>',
@@ -357,6 +359,7 @@ const NAV_GROUPS = [
     items: [
       ["tx", "تراکنش‌ها"],
       ["accounts", "حساب‌ها"],
+      ["installments", "اقساط خرید"],
       ["bud", "بودجه‌ها"],
       ["goals", "اهداف"],
     ],
@@ -406,6 +409,8 @@ let ui = {
   theme: initialTheme,
   navOpen: window.innerWidth >= 1024,
   txLimit: 100,
+  inst: { data: null, loading: false, error: "", selectedId: "", includeArchived: false },
+  savingsView: "detailed",
   ft: "",
   fc: "",
   fa: "",
@@ -453,6 +458,8 @@ const form = (t, f, v, save) => {
       const amount = DaraGoals.parseMoney(v[x.k]);
       return `<label>${x.l}<input name=${x.k} inputmode="numeric" autocomplete="off" data-money value="${amount ? E(DaraGoals.formatMoney(amount)) : ""}"></label><small class="money-words" data-money-words aria-live="polite"></small>`;
     }
+    if (x.t === "number")
+      return `<label>${x.l}<input name=${x.k} type="number" min="${x.min ?? 1}" max="${x.max ?? 360}" step="1" value="${E(v[x.k] ?? "")}"></label>`;
     return `<label>${x.l}<input name=${x.k} type="${x.t === "date" ? "date" : "text"}" value="${E(v[x.k] ?? "")}"></label>`;
   };
   dl.innerHTML = `<form><h3>${t}</h3>${f.map(fieldHtml).join("")}<p class=err id=er></p><div class=acts><button class=pri>ذخیره</button><button type=button class=b onclick="$('dlg').close()">انصراف</button></div></form>`;
@@ -462,6 +469,27 @@ const form = (t, f, v, save) => {
   fo.onsubmit = (e) => {
     e.preventDefault();
     const m = save(Object.fromEntries(new FormData(fo)));
+    if (m && typeof m.then === "function") {
+      const submit = fo.querySelector("button.pri");
+      submit.disabled = true;
+      submit.textContent = "در حال ذخیره…";
+      m.then((message) => {
+        if (message) {
+          $("er").textContent = message;
+          submit.disabled = false;
+          submit.textContent = "ذخیره";
+          return;
+        }
+        dl.close();
+        persist();
+        R();
+      }).catch((error) => {
+        $("er").textContent = error.message;
+        submit.disabled = false;
+        submit.textContent = "ذخیره";
+      });
+      return;
+    }
     if (m) $("er").textContent = m;
     else {
       dl.close();
@@ -838,7 +866,231 @@ const A = {
     } catch (error) {
       alert(error.message);
     }
-  },  saveProfile: async (event) => {
+  },
+  setSavingsView: (view) => {
+    S.savingsView = view === "simple" ? "simple" : "detailed";
+    persist();
+    R();
+  },
+  instLoad: async () => {
+    const state = ui.inst;
+    if (state.loading) return;
+    state.loading = true;
+    state.error = "";
+    R();
+    try {
+      const data = await api(
+        "GET",
+        `/installments?include_archived=${state.includeArchived ? "1" : "0"}`,
+      );
+      state.data = data;
+      if (state.selectedId) {
+        const detail = await api("GET", `/installments/${state.selectedId}`);
+        state.selected = detail.plan;
+      }
+    } catch (error) {
+      state.error = error.message;
+    } finally {
+      state.loading = false;
+      R();
+    }
+  },
+  instToggleArchived: () => {
+    ui.inst.includeArchived = !ui.inst.includeArchived;
+    ui.inst.data = null;
+    void A.instLoad();
+  },
+  instOpen: async (id) => {
+    try {
+      const data = await api("GET", `/installments/${id}`);
+      ui.inst.selectedId = id;
+      ui.inst.selected = data.plan;
+      R();
+    } catch (error) {
+      alert(error.message);
+    }
+  },
+  instBack: () => {
+    ui.inst.selectedId = "";
+    ui.inst.selected = null;
+    R();
+  },
+  instCreate: () =>
+    form(
+      "ثبت خرید اقساطی",
+      [
+        { k: "title", l: "عنوان خرید" },
+        { k: "total", l: `مبلغ کل (${S.cur})`, t: "amt" },
+        { k: "down", l: `پیش‌پرداخت (${S.cur})`, t: "amt" },
+        { k: "count", l: "تعداد اقساط", t: "number", min: 1, max: 360 },
+        {
+          k: "frequency",
+          l: "دورهٔ پرداخت",
+          t: "sel",
+          o: [
+            ["MONTHLY", "ماهانه"],
+            ["WEEKLY", "هفتگی"],
+            ["CUSTOM", "تاریخ سفارشی"],
+          ],
+        },
+        { k: "start", l: "تاریخ خرید", t: "date" },
+        { k: "first", l: "اولین سررسید", t: "date" },
+        { k: "custom", l: "تاریخ‌های سفارشی (با کاما، فقط برای حالت سفارشی)" },
+        {
+          k: "account",
+          l: "حساب پرداخت پیش‌پرداخت (برای پیش‌پرداخت لازم است)",
+          t: "sel",
+          o: [["", "بدون پیش‌پرداخت / انتخاب نشده"]].concat(accO()),
+        },
+        { k: "notes", l: "یادداشت (اختیاری)" },
+      ],
+      {
+        down: "0",
+        count: "12",
+        frequency: "MONTHLY",
+        start: today(),
+        first: addDays(today(), 30),
+      },
+      async (d) => {
+        const total = parseAmt(d.total, 1);
+        const down = parseAmt(String(d.down || "0"), 1);
+        const count = Number(d.count);
+        if (total === null) return "مبلغ کل معتبر نیست.";
+        if (down === null) return "پیش‌پرداخت معتبر نیست.";
+        if (!Number.isInteger(count) || count < 1 || count > 360)
+          return "تعداد اقساط باید بین ۱ تا ۳۶۰ باشد.";
+        if (down > 0 && !d.account) return "برای پیش‌پرداخت، حساب پرداخت را انتخاب کنید.";
+        const customDates = String(d.custom || "")
+          .split(/[\s,،]+/)
+          .map((value) => value.trim())
+          .filter(Boolean);
+        try {
+          const result = await api("POST", "/installments", {
+            title: String(d.title || "").trim(),
+            notes: String(d.notes || "").trim(),
+            total_amount: DaraMoney.multiply(String(total), factor()),
+            down_payment: DaraMoney.multiply(String(down), factor()),
+            installments_count: count,
+            frequency: d.frequency,
+            start_date: d.start,
+            first_due_date: d.first,
+            down_payment_date: d.start,
+            ...(customDates.length ? { custom_due_dates: customDates } : {}),
+            ...(d.account ? { down_payment_account_id: d.account } : {}),
+          });
+          ui.inst.selectedId = result.plan.id;
+          ui.inst.selected = result.plan;
+          await A.instLoad();
+          return null;
+        } catch (error) {
+          return error.message;
+        }
+      },
+    ),
+  instEdit: () => {
+    const plan = ui.inst.selected;
+    if (!plan) return;
+    form(
+      "ویرایش خرید اقساطی",
+      [
+        { k: "title", l: "عنوان خرید" },
+        { k: "notes", l: "یادداشت (اختیاری)" },
+      ],
+      { title: plan.title, notes: plan.notes },
+      async (d) => {
+        try {
+          const result = await api("PATCH", `/installments/${plan.id}`, {
+            title: String(d.title || "").trim(),
+            notes: String(d.notes || "").trim(),
+          });
+          ui.inst.selected = result.plan;
+          await A.instLoad();
+          return null;
+        } catch (error) {
+          return error.message;
+        }
+      },
+    );
+  },
+  instCancel: async () => {
+    const plan = ui.inst.selected;
+    if (!plan || !confirm("این طرح لغو شود؟ پرداخت‌های ثبت‌شده حفظ می‌شوند.")) return;
+    try {
+      const result = await api("POST", `/installments/${plan.id}/cancel`);
+      ui.inst.selected = result.plan;
+      await A.instLoad();
+    } catch (error) {
+      alert(error.message);
+    }
+  },
+  instArchive: async (id) => {
+    if (!confirm("این طرح آرشیو شود؟ فقط طرح تسویه‌شده یا لغوشده قابل آرشیو است.")) return;
+    try {
+      await api("POST", `/installments/${id}/archive`);
+      ui.inst.selectedId = "";
+      ui.inst.selected = null;
+      await A.instLoad();
+    } catch (error) {
+      alert(error.message);
+    }
+  },
+  instPay: (scheduleId) => {
+    const plan = ui.inst.selected;
+    if (!plan) return;
+    const schedules = (plan.schedules || []).filter((schedule) => schedule.remaining_amount !== "0");
+    if (!schedules.length) return alert("قسط قابل پرداختی باقی نمانده است.");
+    const schedule = schedules.find((item) => item.id === scheduleId) || schedules[0];
+    const accountOptions = S.accounts.map((account) => [account.id, account.name]);
+    if (!accountOptions.length) return alert("برای ثبت پرداخت، ابتدا یک حساب بسازید.");
+    const idempotencyKey = uid();
+    form(
+      "ثبت پرداخت قسط",
+      [
+        {
+          k: "schedule",
+          l: "قسط",
+          t: "sel",
+          o: schedules.map((item) => [
+            item.id,
+            `قسط ${faNum(item.sequence)} · ${fd(item.due_date)} · مانده ${instMoney(item.remaining_amount)}`,
+          ]),
+        },
+        { k: "amount", l: `مبلغ پرداخت (${S.cur})`, t: "amt" },
+        { k: "account", l: "حساب پرداخت", t: "sel", o: accountOptions },
+        { k: "paid_at", l: "تاریخ پرداخت", t: "date" },
+        { k: "note", l: "یادداشت (اختیاری)" },
+      ],
+      {
+        schedule: schedule.id,
+        amount: DaraMoney.divide(schedule.remaining_amount, factor()),
+        account: S.accounts[0].id,
+        paid_at: today(),
+      },
+      async (d) => {
+        const chosen = schedules.find((item) => item.id === d.schedule);
+        const amount = parseAmt(d.amount, 1);
+        if (!chosen) return "قسط انتخاب‌شده معتبر نیست.";
+        if (amount === null) return "مبلغ پرداخت معتبر نیست.";
+        if (!d.account) return "حساب پرداخت را انتخاب کنید.";
+        try {
+          const result = await api("POST", `/installments/${plan.id}/payments`, {
+            schedule_id: chosen.id,
+            amount: DaraMoney.multiply(String(amount), factor()),
+            account_id: d.account,
+            paid_at: d.paid_at,
+            idempotency_key: idempotencyKey,
+            note: String(d.note || "").trim(),
+          });
+          ui.inst.selected = result.plan;
+          await A.instLoad();
+          return null;
+        } catch (error) {
+          return error.message;
+        }
+      },
+    );
+  },
+  saveProfile: async (event) => {
     event.preventDefault();
     const form = event.target;
     const error = form.querySelector("[data-profile-error]");
@@ -2086,7 +2338,8 @@ const goalPlanHtml = (goal) => {
   </div>`;
 };
 
-const goalCard = (goal) => {
+const goalCard = (goal, view = "detailed") => {
+  const simple = view === "simple";
   const progress = DaraGoals.progressOf(goal);
   const status = DaraGoals.goalStatus(goal, today());
   const estimate = DaraGoals.estimateCompletion(goal, today());
@@ -2094,7 +2347,7 @@ const goalCard = (goal) => {
   const actions = `<span><button class="b" onclick="A.goal('${goal.id}')">ویرایش هدف</button> <button class="b" onclick="A.dg('${goal.id}')">حذف</button></span>`;
   const head = `<div class="top"><h3 style="margin:0">${E(emoji)} ${E(goal.name)}</h3>${actions}</div>`;
   if (!progress)
-    return `<section class="card goal-card">${head}<p class="err">مبلغ هدف این هدف نامعتبر است؛ آن را ویرایش کنید.</p>${goalContributions(goal)}</section>`;
+    return `<section class="card goal-card">${head}<p class="err">مبلغ هدف این هدف نامعتبر است؛ آن را ویرایش کنید.</p>${simple ? "" : goalContributions(goal)}</section>`;
   const priority = DaraGoals.normalizePriority(goal.priority);
   const badge = `<span class="tag goal-status goal-status-${status.status}">${GOAL_STATUS_LABELS[status.status]}</span> <span class="tag goal-priority goal-priority-${priority}">${GOAL_PRIORITY_LABELS[priority]}</span>`;
   const summary = DaraGoals.planSummary(goal, today());
@@ -2105,24 +2358,30 @@ const goalCard = (goal) => {
     !progress.completed && status.expectedPercent !== null
       ? `<small class="goal-expected">پیشرفت مورد انتظار تا امروز: ${faNum(status.expectedPercent)}٪</small>`
       : "";
-  const description = goal.description ? `<p class="goal-desc">${E(goal.description)}</p>` : "";
+  const description = goal.description
+    ? `<div class="goal-purpose"><small>برای</small><p class="goal-desc">${E(goal.description)}</p></div>`
+    : "";
   const estimateText =
     summary && summary.forecast
       ? ""
       : `<small class="goal-estimate">${goalEstimateText(estimate, status)}</small>`;
-  return `<section class="card goal-card">${head}
+  const planLine = summary
+    ? `<small class="goal-plan-brief">برنامهٔ ${PLAN_PERIOD_LABELS[summary.plan.period]} · ${M(summary.plan.amount)} هر دوره · ${faNum(summary.counts.late)} دورهٔ تأخیر</small>`
+    : "";
+  return `<section class="card goal-card ${simple ? "goal-card-simple" : "goal-card-detailed"}">${head}
     ${description}
-    <p class="goal-amounts"><b>${M(progress.saved)}</b> از <b>${M(goal.target)}</b> <span class="goal-percent">${faNum(progress.percent)}٪</span> ${badge}</p>
+    <p class="goal-amounts"><b>${M(progress.saved)}</b> از <b>${M(goal.target)}</b> <span class="goal-percent">${faNum(progress.percent)}٪</span></p>
+    <div class="goal-badges">${badge}</div>
     ${bar(progress.percent)}
     ${expected}
     <small>${remaining}${start ? ` · ${start}` : ""}${deadline}</small>
+    ${planLine}
     ${estimateText}
-    ${goalPlanHtml(goal)}
     <button class="b goal-add" onclick="A.add('${goal.id}')">+ ثبت پس‌انداز</button>
-    <h4 class="goal-history-title">تاریخچهٔ پس‌انداز</h4>
-    ${goalContributions(goal)}
+    ${simple ? "" : `${goalPlanHtml(goal)}<h4 class="goal-history-title">تاریخچهٔ پس‌انداز</h4>${goalContributions(goal)}`}
   </section>`;
 };
+
 const goalSummaryRow = (goal) => {
   const progress = DaraGoals.progressOf(goal);
   if (!progress)
@@ -2153,6 +2412,15 @@ const fcHtml = () => {
     `<p>موجودی امروز (واقعیت ثبت‌شده): <b>${M(f.bal)}</b></p><p>پیش‌بینی تا ${fd(e)}: <b class="${f.base >= 0 ? "pos" : "neg"}">${M(f.base)}</b> <small>= موجودی + درآمدهای تکرارشونده ${M(f.inc)} − هزینه‌های تکرارشونده ${M(f.exp)} − خرید برنامه‌ریزی‌شده ${M(f.planned)}</small></p><p>اگر با همین سرعت ماه جاری خرج کنید: <b class="${f.withPace >= 0 ? "pos" : "neg"}">${M(f.withPace)}</b> <small>(سرعت هزینه تا امروز ≈ ${M(f.pace)} در روزهای باقی‌مانده؛ ممکن است شامل هزینه‌های تکراری ثبت‌شده هم باشد)</small></p><label>خرید برنامه‌ریزی‌شده (${S.cur})<input value="${ui.plan || ""}" onchange="A.plan(this.value)" inputmode=numeric></label><small>فرض‌ها: فقط تراکنش‌های تکرارشونده‌ی سررسیدنشده یا عقب‌افتاده‌ی این ماه لحاظ می‌شوند و درآمد دیگری فرض نمی‌شود.</small>`,
   );
 };
+const INSTALLMENT_STATUS_LABELS = {
+  UPCOMING: "پیش‌رو",
+  PARTIAL: "پرداخت جزئی",
+  OVERDUE: "معوق",
+  PAID: "پرداخت‌شده",
+  CANCELLED: "لغوشده",
+};
+const instMoney = (value) =>
+  M(Number(DaraMoney.divide(String(value ?? "0"), factor())));
 const pages = {
   dash() {
     const { r } = per();
@@ -2393,6 +2661,26 @@ const pages = {
     const stats = S.goals.length
       ? `<div class="goal-stats"><span>${M(totalSaved)} پس‌انداز شده</span><span>${faNum(active)} هدف فعال</span><span>${faNum(completed)} تکمیل‌شده</span></div>`
       : "";
+    const view = S.savingsView === "simple" ? "simple" : "detailed";
+    const totalTarget = S.goals.reduce((sum, goal) => sum + (DaraGoals.progressOf(goal)?.target ?? 0), 0);
+    const totalRemaining = S.goals.reduce((sum, goal) => sum + (DaraGoals.progressOf(goal)?.remaining ?? 0), 0);
+    const nextPlanDue = S.goals
+      .map((goal) => DaraGoals.planSummary(goal, today())?.nextDue)
+      .filter(Boolean)
+      .sort()[0];
+    const overview = S.goals.length
+      ? `<section class="card savings-overview"><header class="card-head"><div><h3>نمای پس‌انداز</h3><small>تصویر سریع از مسیر اهداف شما</small></div><div class="savings-view-toggle"><button class="${view === "simple" ? "pri" : "b"}" type="button" onclick="A.setSavingsView('simple')">ساده</button><button class="${view === "detailed" ? "pri" : "b"}" type="button" onclick="A.setSavingsView('detailed')">کامل</button></div></header>
+        <div class="savings-overview-grid">
+          <div><small>هدف کل</small><b>${M(totalTarget)}</b></div>
+          <div><small>پس‌اندازشده</small><b class="pos">${M(totalSaved)}</b></div>
+          <div><small>مانده</small><b>${M(totalRemaining)}</b></div>
+          <div><small>هدف فعال</small><b>${faNum(active)}</b></div>
+          <div><small>تکمیل‌شده</small><b class="pos">${faNum(completed)}</b></div>
+          <div><small>قسط بعدی برنامه</small><b>${nextPlanDue ? fd(nextPlanDue) : "—"}</b></div>
+        </div>
+        <p class="mu">تخمین تکمیل بر اساس میانگین پس‌انداز سه ماه اخیر است و تضمینی نیست. جزئیات هر هدف را می‌توانید در نمای کامل ببینید.</p>
+      </section>`
+      : "";
     const topGoals = S.goals.filter((goal) => DaraGoals.progressOf(goal)).slice(0, 6);
     const compare = topGoals.length
       ? DaraCharts.bar({
@@ -2423,16 +2711,73 @@ const pages = {
     });
     const statusChips = `<div class="filter-chips"><span class="chip">فعال: ${faNum(planCounts.active)}</span><span class="chip">متوقف: ${faNum(planCounts.paused)}</span><span class="chip">تکمیل‌شده: ${faNum(planCounts.completed)}</span><span class="chip">دورهٔ تأخیردار: ${faNum(planCounts.late)}</span></div>`;
     return `<div class="top"><h2>اهداف پس‌انداز</h2><button class="pri" onclick="A.goal()">+ هدف جدید</button></div>
-      ${stats}${help}
+      ${overview}${stats}${help}
       <div class="dash-grid">
         <section class="card chart-card wide"><header class="card-head"><div><h3>هدف در برابر پس‌انداز</h3><small>مقایسهٔ مبلغ هدف و موجودی فعلی</small></div></header>${compare}</section>
         <section class="card chart-card"><header class="card-head"><div><h3>روند پس‌انداز</h3><small>تجمعی شش ماه</small></div></header>${trend}</section>
       </div>
       <section class="card"><header class="card-head"><div><h3>وضعیت برنامه‌های پس‌انداز</h3><small>روزانه/هفتگی/ماهانه</small></div></header>${statusChips}<small class="mu">دوره‌های تأخیردار از برنامه‌های فعال محاسبه می‌شوند و دوره‌های آینده تأخیر محسوب نمی‌شوند.</small></section>
-      ${S.goals.length ? S.goals.map(goalCard).join("") : goalsEmpty()}`;
+      ${S.goals.length ? S.goals.map((goal) => goalCard(goal, view)).join("") : goalsEmpty()}`;
   },
   rec() {
     return `<div class=top><h2 style="margin:0">تراکنش‌های تکرارشونده</h2><button class=pri onclick="A.rec()">+ قانون جدید</button></div><section class=card><ul>${S.rec.map((r) => `<li class=row><div><b>${E(r.name)}</b><small>${r.freq === "weekly" ? "هفتگی" : "ماهانه"} · بعدی: ${fd(r.next)}${r.next <= today() ? " · سررسید شده" : ""}</small></div><span class="${r.type === "income" ? "pos" : "neg"}">${M(r.amount)}</span><span><button class=b onclick="A.post('${r.id}')">ثبت تراکنش</button> <button class=b onclick="A.dr('${r.id}')">حذف</button></span></li>`).join("") || none("قانونی ثبت نشده است.")}</ul></section><small>تراکنشی به‌طور خودکار ساخته نمی‌شود: با «ثبت تراکنش» یک تراکنش ساخته و سررسید بعدی یک دوره جلو می‌رود، پس تکرار دوباره‌ای رخ نمی‌دهد.</small>`;
+  },
+
+  installments() {
+    if (Cloud.status !== "in") return `<h2>اقساط خرید</h2>${card("نیاز به ورود", '<p>برای مدیریت اقساط خرید باید وارد حساب شوید.</p><button class="pri" type="button" onclick="A.openAccount()">ورود / ساخت حساب</button>')}`;
+    const state = ui.inst;
+    if (!state.data && !state.loading && !state.error) queueMicrotask(() => A.instLoad());
+    if (state.error)
+      return `<h2>اقساط خرید</h2><section class="card"><p class="err">${E(state.error)}</p><button class="btn btn-ghost" onclick="A.instLoad()">تلاش دوباره</button></section>`;
+    if (!state.data)
+      return `<h2>اقساط خرید</h2><section class="card"><p class="mu">در حال دریافت اقساط…</p></section>`;
+    const summary = state.data.summary || {};
+    const plans = state.data.plans || [];
+    const statusLabels = {
+      ACTIVE: "فعال",
+      COMPLETED: "تکمیل‌شده",
+      CANCELLED: "لغوشده",
+      ARCHIVED: "آرشیو",
+    };
+    const frequencyLabels = { WEEKLY: "هفتگی", MONTHLY: "ماهانه", CUSTOM: "تاریخ سفارشی" };
+    const planCards = plans.length
+      ? plans.map((plan) => `<article class="card inst-plan">
+          <div class="top"><div><h3>${E(plan.title)}</h3><small>${frequencyLabels[plan.frequency] || plan.frequency} · ${faNum(plan.installments_count)} قسط</small></div><span class="tag inst-plan-status inst-${String(plan.derived_status).toLowerCase()}">${statusLabels[plan.derived_status] || plan.derived_status}</span></div>
+          <p class="goal-amounts"><b>${instMoney(plan.total_amount)}</b> <span class="mu">مبلغ خرید</span> <span class="goal-percent">${faNum(plan.progress)}٪</span></p>
+          ${bar(plan.progress)}
+          <div class="inst-meta"><span>پرداخت‌شده: <b>${instMoney(plan.paid_amount)}</b></span><span>مانده: <b>${instMoney(plan.remaining_amount)}</b></span></div>
+          <small>${plan.next_due_date ? `قسط بعدی: ${fd(plan.next_due_date)}` : "قسط سررسیدنشده‌ای ندارد"}${plan.overdue_count ? ` · ${faNum(plan.overdue_count)} معوق` : ""}</small>
+          <div class="goal-plan-actions"><button class="btn btn-ghost" type="button" onclick="A.instOpen('${E(plan.id)}')">جزئیات</button>${plan.derived_status === "COMPLETED" || plan.status === "CANCELLED" ? `<button class="b" type="button" onclick="A.instArchive('${E(plan.id)}')">آرشیو</button>` : ""}</div>
+        </article>`).join("")
+      : `<section class="card goal-empty"><h3>هنوز خرید اقساطی ثبت نشده است</h3><p class="mu">خرید اقساطی یک تعهد است، نه هزینهٔ جدید؛ فقط پرداخت‌های واقعی به دفتر مالی اضافه می‌شوند.</p><button class="pri" type="button" onclick="A.instCreate()">+ ثبت خرید اقساطی</button></section>`;
+    const selected = state.selected;
+    const detail = selected
+      ? `<section class="card inst-detail"><header class="card-head"><div><h3>${E(selected.title)}</h3><small>${selected.notes ? E(selected.notes) : "بدون یادداشت"}</small></div><button class="b" type="button" onclick="A.instBack()">بستن</button></header>
+          <div class="kpi-grid">
+            <article class="card kpi-card"><small>مبلغ کل</small><b>${instMoney(selected.total_amount)}</b></article>
+            <article class="card kpi-card"><small>پیش‌پرداخت</small><b>${instMoney(selected.down_payment)}</b></article>
+            <article class="card kpi-card"><small>پرداخت‌شده</small><b class="pos">${instMoney(selected.paid_amount)}</b></article>
+            <article class="card kpi-card"><small>مانده</small><b class="${selected.remaining_amount === "0" ? "pos" : "neg"}">${instMoney(selected.remaining_amount)}</b></article>
+          </div>
+          <p class="mu">وضعیت: ${statusLabels[selected.derived_status] || selected.derived_status} · ${frequencyLabels[selected.frequency]} · شروع ${fd(selected.start_date)}${selected.next_due_date ? ` · قسط بعدی ${fd(selected.next_due_date)}` : ""}</p>
+          <div class="goal-plan-actions"><button class="b" type="button" onclick="A.instEdit()">ویرایش عنوان/یادداشت</button>${selected.status === "ACTIVE" ? `<button class="b" type="button" onclick="A.instCancel()">لغو طرح</button>` : ""}${selected.remaining_amount === "0" ? `<button class="b" type="button" onclick="A.instArchive('${E(selected.id)}')">آرشیو</button>` : ""}</div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>سررسید</th><th>مبلغ قسط</th><th>پرداخت‌شده</th><th>مانده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+            ${(selected.schedules || []).map((schedule) => `<tr><td>${faNum(schedule.sequence)}</td><td>${fd(schedule.due_date)}</td><td>${instMoney(schedule.amount)}</td><td>${instMoney(schedule.paid_amount)}</td><td>${instMoney(schedule.remaining_amount)}</td><td><span class="inst-status inst-${schedule.status.toLowerCase()}">${INSTALLMENT_STATUS_LABELS[schedule.status] || schedule.status}</span></td><td>${selected.status === "ACTIVE" && schedule.remaining_amount !== "0" ? `<button class="b" type="button" onclick="A.instPay('${E(schedule.id)}')">ثبت پرداخت</button>` : ""}</td></tr>`).join("")}
+          </tbody></table></div>
+          <h4>تاریخچهٔ پرداخت‌ها</h4>
+          <ul>${(selected.schedules || []).flatMap((schedule) => (schedule.payments || []).map((payment) => `<li class="row"><div><b>قسط ${faNum(schedule.sequence)} · ${instMoney(payment.amount)}</b><small>${fd(payment.paid_at)}${payment.note ? ` · ${E(payment.note)}` : ""}${payment.transaction_id ? " · متصل به تراکنش" : ""}</small></div></li>`)).join("") || '<li class="mu">هنوز پرداختی ثبت نشده است.</li>'}</ul>
+        </section>`
+      : "";
+    return `<div class="top"><h2>اقساط خرید</h2><div class="goal-plan-actions"><button class="pri" type="button" onclick="A.instCreate()">+ خرید اقساطی</button><button class="b" type="button" onclick="A.instToggleArchived()">${state.includeArchived ? "پنهان‌کردن آرشیو" : "نمایش آرشیو"}</button></div></div>
+      <div class="kpi-grid">
+        <article class="card kpi-card"><small>ماندهٔ تعهدات</small><b class="${summary.total_outstanding === "0" ? "pos" : "neg"}">${instMoney(summary.total_outstanding || "0")}</b></article>
+        <article class="card kpi-card"><small>کل پرداخت‌شده</small><b class="pos">${instMoney(summary.total_paid || "0")}</b></article>
+        <article class="card kpi-card"><small>تعهد ماه جاری</small><b>${instMoney(summary.monthly_commitment || "0")}</b></article>
+        <article class="card kpi-card"><small>معوق / پیش‌رو</small><b>${faNum(summary.overdue_count || 0)} / ${faNum(summary.upcoming_count || 0)}</b></article>
+      </div>
+      <p class="mu">طرح خرید، خودش هزینه نیست؛ پیش‌پرداخت و هر پرداخت یک‌بار به‌عنوان هزینهٔ حساب ثبت می‌شوند.</p>
+      ${detail}
+      <div class="inst-grid">${planCards}</div>`;
   },
 
   accounts() {

@@ -1000,3 +1000,198 @@ test("theme follows the OS by default and persists explicit preferences", async 
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(theme).toBe("light");
 });
+
+
+test("installment overview and detail are rendered for the authenticated user", async ({ page }) => {
+  const plan = {
+    id: "22222222-2222-4222-8222-222222222222",
+    title: "لپ‌تاپ",
+    notes: "خرید کاری",
+    total_amount: "12000000",
+    down_payment: "2000000",
+    financed_amount: "10000000",
+    currency: "IRR",
+    installments_count: 2,
+    frequency: "MONTHLY",
+    start_date: "2026-01-01",
+    first_due_date: "2026-02-01",
+    end_date: "2026-03-01",
+    status: "ACTIVE",
+    derived_status: "ACTIVE",
+    paid_amount: "2000000",
+    remaining_amount: "10000000",
+    monthly_commitment: "5000000",
+    next_due_date: "2026-02-01",
+    overdue_count: 0,
+    upcoming_count: 2,
+    progress: 16.67,
+    down_payment_paid: true,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+  };
+  const detail = {
+    ...plan,
+    schedules: [
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        sequence: 1,
+        amount: "5000000",
+        due_date: "2026-02-01",
+        paid_amount: "0",
+        remaining_amount: "5000000",
+        status: "UPCOMING",
+        payments: [],
+      },
+      {
+        id: "55555555-5555-4555-8555-555555555555",
+        sequence: 2,
+        amount: "5000000",
+        due_date: "2026-03-01",
+        paid_amount: "0",
+        remaining_amount: "5000000",
+        status: "UPCOMING",
+        payments: [],
+      },
+    ],
+  };
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    username: "dara_user",
+    first_name: "کاربر",
+    last_name: "",
+    display_name: "کاربر",
+    email: null,
+    phone: null,
+    country: null,
+    city: null,
+    date_of_birth: null,
+    marital_status: null,
+    is_parent: null,
+    children_count: null,
+    preferred_language: "fa",
+    primary_currency: "IRR",
+    calendar: "jalali",
+    time_zone: "Asia/Tehran",
+    theme: "light",
+    role: "USER",
+    onboarding_step: 3,
+    onboarding_completed_at: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+  };
+  await page.route("**/api/me", (route) => route.fulfill({ status: 200, json: user }));
+  await page.route("**/api/finance/ledger", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        currency: "IRR",
+        accounts: [{ id: "a1", name: "نقد", type: "CASH", opening_balance: "0", currency: "IRR" }],
+        categories: [],
+        transactions: [],
+      },
+    }),
+  );
+  await page.route("**/api/finance/workspace", (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route("**/api/installments?include_archived=0", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        plans: [plan],
+        summary: {
+          total_outstanding: "10000000",
+          total_paid: "2000000",
+          monthly_commitment: "5000000",
+          upcoming_count: 2,
+          overdue_count: 0,
+          active_plans: 1,
+          next_due_date: "2026-02-01",
+          currency: "IRR",
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/installments/${plan.id}`, (route) =>
+    route.fulfill({ status: 200, json: { plan: detail } }),
+  );
+  await page.goto("/legacy/index.html");
+  await page.locator(".drawer").getByRole("button", { name: "اقساط خرید" }).click();
+  await expect(page.getByRole("heading", { name: "اقساط خرید", exact: true })).toBeVisible();
+  await expect(page.getByText("ماندهٔ تعهدات")).toBeVisible();
+  await expect(page.getByText("لپ‌تاپ", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "جزئیات" }).click();
+  await expect(page.getByText("تاریخچهٔ پرداخت‌ها")).toBeVisible();
+  await expect(page.getByText("مبلغ قسط", { exact: true })).toBeVisible();
+});
+
+
+test("installment create and payment forms send server-safe amounts", async ({ page }) => {
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111", username: "dara_user", first_name: "کاربر", last_name: "", display_name: "کاربر",
+    email: null, phone: null, country: null, city: null, date_of_birth: null, marital_status: null, is_parent: null, children_count: null,
+    preferred_language: "fa", primary_currency: "IRR", calendar: "jalali", time_zone: "Asia/Tehran", theme: "light", role: "USER",
+    onboarding_step: 3, onboarding_completed_at: null, created_at: "2026-01-01T00:00:00.000Z",
+  };
+  const schedule = {
+    id: "44444444-4444-4444-8444-444444444444", sequence: 1, amount: "5000000", due_date: "2026-02-01",
+    paid_amount: "0", remaining_amount: "5000000", status: "UPCOMING", payments: [],
+  };
+  const plan = {
+    id: "22222222-2222-4222-8222-222222222222", title: "لپ‌تاپ", notes: "", total_amount: "12000000",
+    down_payment: "2000000", financed_amount: "10000000", currency: "IRR", installments_count: 2, frequency: "MONTHLY",
+    start_date: "2026-01-01", first_due_date: "2026-02-01", end_date: "2026-03-01", status: "ACTIVE", derived_status: "ACTIVE",
+    paid_amount: "2000000", remaining_amount: "10000000", monthly_commitment: "5000000", next_due_date: "2026-02-01",
+    overdue_count: 0, upcoming_count: 2, progress: 16.67, down_payment_paid: true,
+    created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
+  };
+  const detail = { ...plan, schedules: [schedule, { ...schedule, id: "55555555-5555-4555-8555-555555555555", sequence: 2, due_date: "2026-03-01" }] };
+  const summary = { total_outstanding: "10000000", total_paid: "2000000", monthly_commitment: "5000000", upcoming_count: 2, overdue_count: 0, active_plans: 1, next_due_date: "2026-02-01", currency: "IRR" };
+  let createBody = null;
+  let paymentBody = null;
+  let created = false;
+  await page.route("**/api/me", (route) => route.fulfill({ status: 200, json: user }));
+  await page.route("**/api/finance/ledger", (route) => route.fulfill({
+    status: 200, json: { currency: "IRR", accounts: [{ id: "a1", name: "نقد", type: "CASH", opening_balance: "100000", currency: "IRR" }], categories: [], transactions: [] },
+  }));
+  await page.route("**/api/finance/workspace", (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route("**/api/installments**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && path.endsWith("/payments")) {
+      paymentBody = request.postDataJSON();
+      return route.fulfill({ status: 201, json: { payment: { id: "payment" }, plan: detail, idempotent: false } });
+    }
+    if (request.method() === "POST" && path === "/api/installments") {
+      createBody = request.postDataJSON();
+      created = true;
+      return route.fulfill({ status: 201, json: { plan: detail } });
+    }
+    if (path === "/api/installments") {
+      return route.fulfill({ status: 200, json: { plans: created ? [plan] : [], summary: created ? summary : { ...summary, total_outstanding: "0", total_paid: "0", active_plans: 0, upcoming_count: 0, next_due_date: null } } });
+    }
+    return route.fulfill({ status: 200, json: { plan: detail } });
+  });
+  await page.goto("/legacy/index.html");
+  await page.locator(".drawer").getByRole("button", { name: "اقساط خرید" }).click();
+  await page.getByRole("button", { name: "+ خرید اقساطی" }).click();
+  const dialog = page.locator("#dlg");
+  await dialog.getByLabel("عنوان خرید").fill("لپ‌تاپ");
+  await dialog.getByLabel(/مبلغ کل/).fill("1,200,000");
+  await dialog.getByLabel("پیش‌پرداخت (تومان)").fill("200,000");
+  await dialog.getByLabel("تعداد اقساط").fill("2");
+  await dialog.getByLabel(/حساب پرداخت پیش‌پرداخت/).selectOption("a1");
+  await dialog.getByRole("button", { name: "ذخیره" }).click();
+  await expect.poll(() => createBody).not.toBeNull();
+  expect(createBody.total_amount).toBe("12000000");
+  expect(createBody.down_payment).toBe("2000000");
+  expect(createBody.down_payment_account_id).toBe("a1");
+  await expect(page.getByText("لپ‌تاپ", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "جزئیات" }).click();
+  await page.getByRole("button", { name: "ثبت پرداخت" }).first().click();
+  const payDialog = page.locator("#dlg");
+  await payDialog.getByLabel(/مبلغ پرداخت/).fill("300,000");
+  await payDialog.getByRole("button", { name: "ذخیره" }).click();
+  await expect.poll(() => paymentBody).not.toBeNull();
+  expect(paymentBody.amount).toBe("3000000");
+  expect(paymentBody.idempotency_key).toHaveLength(36);
+  expect(paymentBody.account_id).toBe("a1");
+});

@@ -18,6 +18,8 @@ import type { FinanceStore } from "./finance/finance.repository.js";
 import { createFinanceRouter } from "./finance/routes.js";
 import { createAdminRouter } from "./admin/routes.js";
 import type { AdminService } from "./admin/service.js";
+import { createInstallmentRouter } from "./installments/routes.js";
+import type { PrismaInstallmentService } from "./installments/service.js";
 
 export interface AppDependencies {
   config: Pick<AppConfig, "nodeEnv" | "webOrigin">;
@@ -32,6 +34,7 @@ export interface AppDependencies {
   };
   finance?: FinanceStore;
   admin?: AdminService;
+  installments?: PrismaInstallmentService;
 }
 
 // ساخت اپ مستقل از DB واقعی کمک می‌کند API با repository آزمایشی یکپارچه تست شود.
@@ -108,6 +111,7 @@ export function createApp(dependencies: AppDependencies): Express {
     );
     app.use("/api/me", createProfileRouter(repository, secureCookie));
     if (dependencies.admin) app.use("/api/admin", createAdminRouter(dependencies.admin));
+    if (dependencies.installments) app.use("/api/installments", createInstallmentRouter(dependencies.installments));
     if (dependencies.finance) app.use("/api/finance", createFinanceRouter(dependencies.finance));
   }
   app.get("/api/health", async (_request, response) => {
