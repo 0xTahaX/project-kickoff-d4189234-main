@@ -63,6 +63,19 @@ function createHarness(
         ...(update.primaryCurrency !== undefined
           ? { primaryCurrency: update.primaryCurrency }
           : {}),
+        ...(update.displayName !== undefined ? { displayName: update.displayName } : {}),
+        ...(update.phone !== undefined ? { phone: update.phone } : {}),
+        ...(update.country !== undefined ? { country: update.country } : {}),
+        ...(update.city !== undefined ? { city: update.city } : {}),
+        ...(update.dateOfBirth !== undefined ? { dateOfBirth: update.dateOfBirth } : {}),
+        ...(update.maritalStatus !== undefined ? { maritalStatus: update.maritalStatus } : {}),
+        ...(update.isParent !== undefined ? { isParent: update.isParent } : {}),
+        ...(update.childrenCount !== undefined ? { childrenCount: update.childrenCount } : {}),
+        ...(update.calendar !== undefined ? { calendar: update.calendar } : {}),
+        ...(update.timeZone !== undefined ? { timeZone: update.timeZone } : {}),
+        ...(update.theme !== undefined ? { theme: update.theme } : {}),
+        ...(update.onboardingStep !== undefined ? { onboardingStep: update.onboardingStep } : {}),
+        ...(update.onboardingCompletedAt !== undefined ? { onboardingCompletedAt: update.onboardingCompletedAt } : {}),
       };
       users.set(id, next);
       return next;
@@ -469,6 +482,36 @@ describe("username and password authentication", () => {
     expect(accepted.body.primary_currency).toBe("USD");
   });
 
+  it("persists calendar and optional profile fields and never accepts a role", async () => {
+    const harness = createHarness();
+    const registration = await register(harness.app, validAccount);
+    const cookie = sessionCookie(registration);
+    const updated = await request(harness.app)
+      .patch("/api/me")
+      .set("X-Requested-With", "dara")
+      .set("Cookie", cookie)
+      .send({
+        display_name: "مدیر",
+        calendar: "gregory",
+        date_of_birth: "1990-01-01",
+        is_parent: true,
+        children_count: 2,
+        onboarding_step: 2,
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.calendar).toBe("gregory");
+    expect(updated.body.display_name).toBe("مدیر");
+    expect(updated.body.date_of_birth).toBe("1990-01-01");
+    expect(updated.body.children_count).toBe(2);
+    expect(updated.body.role).toBe("USER");
+
+    const escalation = await request(harness.app)
+      .patch("/api/me")
+      .set("X-Requested-With", "dara")
+      .set("Cookie", cookie)
+      .send({ role: "ADMIN" });
+    expect(escalation.status).toBe(400);
+  });
   it("refuses password reset emails when SMTP is not configured", async () => {
     const harness = createHarness({ withMailer: false });
 

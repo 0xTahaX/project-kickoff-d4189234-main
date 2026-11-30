@@ -3,6 +3,7 @@ import { readConfig } from "./config/env.js";
 import { createDatabaseClient } from "./database/client.js";
 import { PrismaAuthRepository } from "./database/prisma-auth.repository.js";
 import { PrismaFinanceRepository } from "./finance/finance.repository.js";
+import { PrismaAdminService } from "./admin/service.js";
 import { createMailer } from "./mail/index.js";
 
 // نقطهٔ ورود تنها جای ساخت کلاینت دیتابیس، SMTP و listener است.
@@ -44,6 +45,7 @@ async function start(): Promise<void> {
     config,
     auth: { repository, appUrl: config.appUrl, mailer, mailFrom: config.mailFrom },
     finance: new PrismaFinanceRepository(prisma),
+    admin: new PrismaAdminService(prisma),
     databaseHealth: async () => {
       await prisma.$queryRaw`SELECT NOW()`;
     },

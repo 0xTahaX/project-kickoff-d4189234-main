@@ -10,6 +10,20 @@ export interface User {
   passwordSalt: string | null;
   preferredLanguage: string;
   primaryCurrency: string;
+  displayName?: string | null;
+  phone?: string | null;
+  country?: string | null;
+  city?: string | null;
+  dateOfBirth?: Date | null;
+  maritalStatus?: string | null;
+  isParent?: boolean | null;
+  childrenCount?: number | null;
+  calendar?: string;
+  timeZone?: string;
+  theme?: string;
+  role?: "USER" | "ADMIN";
+  onboardingStep?: number;
+  onboardingCompletedAt?: Date | null;
   acceptedTermsAt: Date;
   createdAt: Date;
 }
@@ -47,6 +61,19 @@ export interface ProfileUpdate {
   lastName?: string;
   preferredLanguage?: string;
   primaryCurrency?: string;
+  displayName?: string | null;
+  phone?: string | null;
+  country?: string | null;
+  city?: string | null;
+  dateOfBirth?: Date | null;
+  maritalStatus?: string | null;
+  isParent?: boolean | null;
+  childrenCount?: number | null;
+  calendar?: string;
+  timeZone?: string;
+  theme?: string;
+  onboardingStep?: number;
+  onboardingCompletedAt?: Date | null;
 }
 
 export interface PasswordCredential {

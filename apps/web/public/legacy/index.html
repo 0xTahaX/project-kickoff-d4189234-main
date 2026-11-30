@@ -131,47 +131,34 @@
         const fail = (message) => {
           document.getElementById("m").innerHTML = `<section class="card">${message}</section>`;
         };
-        const loadScript = (src, onload, onerror) => {
-          const script = document.createElement("script");
-          script.src = src;
-          script.onload = onload;
-          script.onerror = onerror;
-          document.body.append(script);
-        };
-        // هسته‌های خالص (پول، اهداف، دسته‌بندی) پیش از app.js بارگذاری می‌شوند چون رابط به آن‌ها وابسته است.
-        loadScript(
+        const loadScript = (src) =>
+          new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = src;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error(src));
+            document.body.append(script);
+          });
+        // هسته‌ها مستقل‌اند و موازی بارگذاری می‌شوند؛ سپس رابط‌ها و در پایان app.js.
+        const cores = [
           "money-core.js",
-          () =>
-            loadScript(
-              "goals-core.js",
-              () =>
-                loadScript(
-                  "categories-core.js",
-                  () =>
-                    loadScript(
-                      "emoji-core.js",
-                      () =>
-                        loadScript(
-                          "charts-core.js",
-                          () =>
-                            loadScript(
-                              "assets-core.js",
-                          () =>
-                            loadScript("assets-ui.js", () =>
-                              loadScript("markets-ui.js", loadPhase4, loadPhase4),
-                            ),
-                              () => fail("بارگذاری ماژول دارایی‌ها ناموفق بود. اتصال و فایل‌های برنامه را بررسی کنید."),
-                            ),
-                          () => fail("بارگذاری هستهٔ نمودارها ناموفق بود. صفحه را دوباره باز کنید."),
-                        ),
-                      () => fail("بارگذاری هستهٔ ایموجی ناموفق بود. صفحه را دوباره باز کنید."),
-                    ),
-                  () => fail("بارگذاری هستهٔ دسته‌بندی‌ها ناموفق بود. صفحه را دوباره باز کنید."),
-                ),
-              () => fail("بارگذاری هستهٔ اهداف پس‌انداز ناموفق بود. صفحه را دوباره باز کنید."),
+          "goals-core.js",
+          "categories-core.js",
+          "emoji-core.js",
+          "charts-core.js",
+          "assets-core.js",
+          "phase4-core.js",
+          "phase5-core.js",
+        ];
+        const interfaces = ["assets-ui.js", "markets-ui.js", "phase4-ui.js", "phase5-ui.js"];
+        Promise.all(cores.map(loadScript))
+          .then(() => Promise.all(interfaces.map(loadScript)))
+          .then(() => loadScript("app.js"))
+          .catch((error) =>
+            fail(
+              `بارگذاری ماژول ${error.message} ناموفق بود. اتصال و فایل‌های برنامه را بررسی کنید.`,
             ),
-          () => fail("بارگذاری هستهٔ محاسبات مالی ناموفق بود. صفحه را دوباره باز کنید."),
-        );
+          );
       }
       prepareUserWorkspace().finally(loadFeatures);
     </script>

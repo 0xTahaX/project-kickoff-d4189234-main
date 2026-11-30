@@ -778,7 +778,7 @@ test("transaction charts filter the ledger and accounts/reports render real data
   await page.route("**/api/**", (route) => route.abort("failed"));
   const today = new Date();
   const iso = (date) => date.toISOString().slice(0, 10);
-  const previousMonth = new Date(today.getFullYear(), today.getMonth() - 1, 15);
+  const previousMonth = new Date(today.getTime() - 25 * 86_400_000);
   await page.addInitScript(
     ({ current, previous }) => {
       localStorage.setItem(
@@ -895,4 +895,84 @@ test("journal analytics charts are built from closed trades", async ({ page }) =
   await expect(page.getByText("توزیع R:R")).toBeVisible();
   await expect(page.locator('[data-chart-name="journal-symbol"]')).toHaveCount(0);
   await expect(page.locator("section.card.chart-card")).toHaveCount(6);
+});
+
+
+test("authenticated profile and admin panel are wired to protected APIs", async ({ page }) => {
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    username: "admin",
+    first_name: "مدیر",
+    last_name: "",
+    display_name: "مدیر دارا",
+    email: null,
+    phone: null,
+    country: null,
+    city: null,
+    date_of_birth: null,
+    marital_status: null,
+    is_parent: null,
+    children_count: null,
+    preferred_language: "fa",
+    primary_currency: "IRR",
+    calendar: "gregory",
+    time_zone: "Asia/Tehran",
+    theme: "light",
+    role: "ADMIN",
+    onboarding_step: 0,
+    onboarding_completed_at: null,
+    created_at: new Date().toISOString(),
+  };
+  await page.route("**/api/me", (route) => route.fulfill({ status: 200, json: user }));
+  await page.route("**/api/finance/ledger", (route) =>
+    route.fulfill({ status: 200, json: { currency: "IRR", accounts: [], categories: [], transactions: [] } }),
+  );
+  await page.route("**/api/finance/workspace", (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route("**/api/admin/stats", (route) =>
+    route.fulfill({ status: 200, json: { total_users: 4, admin_users: 1, new_users_7d: 2, active_sessions: 3 } }),
+  );
+  await page.route("**/api/admin/users**", (route) =>
+    route.fulfill({ status: 200, json: { users: [{ id: user.id, username: "admin", display_name: "مدیر دارا", email: null, role: "ADMIN", calendar: "gregory", created_at: new Date().toISOString(), onboarding_step: 0 }] } }),
+  );
+  await page.route("**/api/admin/audit**", (route) => route.fulfill({ status: 200, json: { entries: [] } }));
+  await page.goto("/legacy/index.html");
+  await expect(page.locator(".drawer .nav-item").filter({ hasText: "پروفایل" })).toBeVisible();
+  await page.locator(".drawer .nav-item").filter({ hasText: "پروفایل" }).click();
+  await expect(page.getByRole("heading", { name: "پروفایل", exact: true })).toBeVisible();
+  await expect(page.getByLabel("نام نمایشی")).toHaveValue("مدیر دارا");
+  await expect(page.getByLabel("تقویم")).toHaveValue("gregory");
+  await page.locator(".drawer .nav-item").filter({ hasText: "پنل مدیریت" }).click();
+  await expect(page.getByRole("heading", { name: "پنل مدیریت", exact: true })).toBeVisible();
+  await expect(page.getByText("کل کاربران")).toBeVisible();
+  await expect(page.getByText("مدیر دارا")).toBeVisible();
+});
+
+
+test("category groups can be created, reassigned and deleted without deleting categories", async ({ page }) => {
+  await page.goto("/legacy/index.html?preview=1");
+  await page.locator(".drawer").getByRole("button", { name: "تنظیمات" }).click();
+
+  await page.getByRole("button", { name: "+ گروه" }).click();
+  const groupDialog = page.locator("#dlg");
+  await groupDialog.getByLabel("نام گروه").fill("گروه آزمایشی");
+  await groupDialog.getByRole("button", { name: "ذخیره" }).click();
+  await expect(page.locator(".card li.row").filter({ hasText: "گروه آزمایشی" }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "+ دسته" }).click();
+  const categoryDialog = page.locator("#dlg");
+  await categoryDialog.getByLabel("نام", { exact: true }).fill("دستهٔ گروهی");
+  await categoryDialog.getByLabel("گروه (اختیاری)").selectOption({ index: 1 });
+  await categoryDialog.getByRole("button", { name: "ذخیره" }).click();
+  await expect(page.locator(".card li.row").filter({ hasText: "دستهٔ گروهی" })).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  const groupRow = page.locator(".card li.row").filter({ hasText: "گروه آزمایشی" }).first();
+  await groupRow.getByRole("button", { name: "حذف" }).click();
+  await expect(groupRow).toBeVisible();
+
+  await page.getByLabel("گروه دستهٔ گروهی").selectOption("");
+  page.once("dialog", (dialog) => dialog.accept());
+  await groupRow.getByRole("button", { name: "حذف" }).click();
+  await expect(page.locator(".card li.row").filter({ hasText: "گروه آزمایشی" })).toHaveCount(0);
+  await expect(page.locator(".card li.row").filter({ hasText: "دستهٔ گروهی" })).toBeVisible();
 });

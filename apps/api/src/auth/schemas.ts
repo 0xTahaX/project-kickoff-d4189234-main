@@ -90,10 +90,41 @@ export const deleteAccountSchema = z
 // تبدیل نام‌های فرم قدیمی به نام‌های داخلی whitelist شده، بدون پذیرش فیلدهای دیگر.
 export const profileSchema = z
   .object({
-    first_name: name.optional(),
+    first_name: z.string().trim().max(50).optional(),
     last_name: z.string().trim().max(50).optional(),
     preferred_language: z.enum(["fa", "en"]).optional(),
     primary_currency: z.enum(["IRR", "USD", "EUR", "GBP"]).optional(),
+    display_name: z.string().trim().max(80).nullable().optional(),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9]{7,20}$/, "شمارهٔ تلفن معتبر نیست.")
+      .nullable()
+      .optional(),
+    country: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{2}$/, "کد کشور باید دوحرفی باشد.")
+      .nullable()
+      .optional(),
+    city: z.string().trim().max(80).nullable().optional(),
+    date_of_birth: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "تاریخ تولد باید به شکل YYYY-MM-DD باشد.")
+      .nullable()
+      .optional(),
+    marital_status: z
+      .enum(["single", "married", "prefer_not_to_say"])
+      .nullable()
+      .optional(),
+    is_parent: z.boolean().nullable().optional(),
+    children_count: z.number().int().min(0).max(20).nullable().optional(),
+    calendar: z.enum(["jalali", "gregory"]).optional(),
+    time_zone: z.string().trim().max(64).optional(),
+    theme: z.enum(["light", "dark"]).optional(),
+    onboarding_step: z.number().int().min(0).max(5).optional(),
+    onboarding_completed: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, "حداقل یک فیلد برای به‌روزرسانی لازم است.");

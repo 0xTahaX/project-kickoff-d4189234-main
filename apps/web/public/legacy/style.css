@@ -1024,17 +1024,17 @@ textarea {
    Dara — Premium Fintech Redesign (Foundation + Dashboard)
    ═══════════════════════════════════════════════════════════════════════════ */
 :root {
-  --pri: #0f2a44;
+  --pri: #102a43;
   --pri-2: #1c3f63;
   --pri-soft: #e9eff6;
-  --accent: #14805a;
-  --accent-soft: #e3f4ec;
+  --accent: #0f766e;
+  --accent-soft: #e6f4f1;
   --surface: #ffffff;
   --surface-2: #f6f8fa;
-  --ink: #16212b;
-  --muted: #66727e;
-  --line: #e5e9ee;
-  --danger: #c2413b;
+  --ink: #102433;
+  --muted: #5f6f7c;
+  --line: #dfe7ee;
+  --danger: #b42318;
   --danger-soft: #fdeceb;
   --warn: #a16207;
   --warn-soft: #fdf5e3;
@@ -1042,7 +1042,7 @@ textarea {
   --radius-sm: 10px;
   --shadow-sm: 0 1px 2px rgba(16, 32, 48, 0.04);
   --shadow-md: 0 8px 24px rgba(16, 32, 48, 0.07);
-  --bg: #f4f6f9;
+  --bg: #f3f6f9;
   --cd: var(--surface);
   --tx: var(--ink);
   --mu: var(--muted);
@@ -1058,8 +1058,8 @@ textarea {
   --pri: #a9c7e8;
   --pri-2: #cfe0f3;
   --pri-soft: #16283b;
-  --accent: #3fbf8f;
-  --accent-soft: #123328;
+  --accent: #2dd4bf;
+  --accent-soft: #11322e;
   --surface: #141b22;
   --surface-2: #10161c;
   --ink: #e9eef3;
@@ -1069,7 +1069,7 @@ textarea {
   --danger-soft: #3a1f1d;
   --warn: #e2b45a;
   --warn-soft: #382d17;
-  --bg: #0d1218;
+  --bg: #0b1117;
   --cd: var(--surface);
   --tx: var(--ink);
   --mu: var(--muted);
@@ -1288,3 +1288,121 @@ dialog::backdrop { background: rgba(9, 18, 27, .5); backdrop-filter: blur(2px); 
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 11.5px; cursor: pointer; }
 .chip:hover { background: var(--surface-2); }
 .chip-clear { border-style: dashed; color: var(--muted); }
+
+.list-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, #e5e7eb);
+}
+
+/* ── Design tokens: semantic finance palette ─────────────────────────────── */
+:root {
+  --color-primary: #0f766e;
+  --color-primary-strong: #115e59;
+  --color-primary-soft: #e6f4f1;
+  --color-info: #2563eb;
+  --color-info-soft: #e8efff;
+  --color-success: #15803d;
+  --color-success-soft: #e8f5ec;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-warning: #a15c07;
+  --color-warning-soft: #fdf4e3;
+  --text-primary: var(--ink);
+  --text-secondary: var(--muted);
+  --text-muted: color-mix(in srgb, var(--muted) 78%, var(--surface));
+  --surface-raised: color-mix(in srgb, var(--surface) 96%, var(--surface-2));
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  --success: var(--color-success);
+  --info: var(--color-info);
+}
+:root[data-theme="dark"] {
+  --color-primary: #2dd4bf;
+  --color-primary-strong: #5eead4;
+  --color-primary-soft: #11322e;
+  --color-info: #8ab4ff;
+  --color-info-soft: #16243a;
+  --color-success: #6ee7a0;
+  --color-success-soft: #123020;
+  --color-danger: #ff9b93;
+  --color-danger-soft: #3a1f1d;
+  --color-warning: #f3c76b;
+  --color-warning-soft: #382d17;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.form-grid label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.form-grid input,
+.form-grid select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.form-grid input:focus,
+.form-grid select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.form-grid .phase5-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--ink);
+}
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.table-wrap th,
+.table-wrap td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.table-wrap th {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table-wrap td small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.table-wrap select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+@media (max-width: 720px) {
+  .form-grid { grid-template-columns: 1fr; }
+}
+
+.onboarding-progress { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
+.onboarding-progress span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .2s ease; }

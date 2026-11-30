@@ -2,6 +2,8 @@
   "use strict";
 
   const Core = window.DaraAssetsCore;
+  const moneyFmt = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 8 });
+  const dateFmt = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" });
   const STORE_KEY = () => {
     const userId = window.DARA_USER_ID || "preview";
     return userId === "preview" ? "dara.assets.preview.v1" : `dara.assets.${userId}.v1`;
@@ -66,14 +68,14 @@
 
   function money(value, currency = "") {
     if (value == null) return "قیمت ثبت نشده";
-    return `${new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 8 }).format(Number(value))} ${escape(currency)}`;
+    return `${moneyFmt.format(Number(value))} ${escape(currency)}`;
   }
 
   function dateLabel(value) {
     if (!value) return "—";
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return "تاریخ نامعتبر";
-    return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" }).format(date);
+    return dateFmt.format(date);
   }
 
   function options(items, selected = "") {

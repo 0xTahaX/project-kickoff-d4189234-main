@@ -25,24 +25,43 @@ const jf = new Intl.DateTimeFormat("en-u-ca-persian-nu-latn", {
   day: "numeric",
   timeZone: "UTC",
 });
+const jpCache = new Map();
 const jp = (iso) => {
+  const cached = jpCache.get(iso);
+  if (cached) return cached;
   const o = {};
   jf.formatToParts(new Date(iso + "T00:00:00Z")).forEach(
     (p) => (o[p.type] = parseInt(p.value)),
   );
-  return { y: o.year, m: o.month, d: o.day };
+  const value = { y: o.year, m: o.month, d: o.day };
+  if (jpCache.size > 500) jpCache.clear();
+  jpCache.set(iso, value);
+  return value;
 };
+const rangeCache = new Map();
 const range = (iso) => {
+  const cached = rangeCache.get(iso);
+  if (cached) return cached;
   const j = jp(iso),
     s = addDays(iso, 1 - j.d);
   let e = addDays(s, 28);
   while (jp(addDays(e, 1)).m === j.m) e = addDays(e, 1);
-  return { s, e };
+  const value = { s, e };
+  if (rangeCache.size > 500) rangeCache.clear();
+  rangeCache.set(iso, value);
+  return value;
 };
+const shiftCache = new Map();
 const shift = (iso, k) => {
-  for (; k > 0; k--) iso = addDays(range(iso).e, 1);
-  for (; k < 0; k++) iso = addDays(range(iso).s, -1);
-  return iso;
+  const key = `${iso}|${k}`;
+  const cached = shiftCache.get(key);
+  if (cached) return cached;
+  let value = iso;
+  for (; k > 0; k--) value = addDays(range(value).e, 1);
+  for (; k < 0; k++) value = addDays(range(value).s, -1);
+  if (shiftCache.size > 500) shiftCache.clear();
+  shiftCache.set(key, value);
+  return value;
 };
 const nextDate = (iso, f) => {
   if (f === "weekly") return addDays(iso, 7);
@@ -139,17 +158,38 @@ const E = (s) =>
   );
 const nf = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 6 }),
   M = (n) => nf.format(n) + " " + S.cur;
-const fd = (i) =>
-  new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  }).format(new Date(i + "T00:00:00Z"));
-const fmn = (i) =>
-  new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(i + "T00:00:00Z"));
+const fdFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+const fmnFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const shortDateFmt = new Intl.DateTimeFormat("fa-IR", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const fdGregFmt = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+const fmnGregFmt = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const shortGregFmt = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const prefersGregorian = () => Cloud?.user?.calendar === "gregory";
+const fd = (i) => (prefersGregorian() ? fdGregFmt : fdFmt).format(new Date(i + "T00:00:00Z"));
+const altDate = (i) => (prefersGregorian() ? fdFmt : fdGregFmt).format(new Date(i + "T00:00:00Z"));
+const fmn = (i) => (prefersGregorian() ? fmnGregFmt : fmnFmt).format(new Date(i + "T00:00:00Z"));
 const CATS = [
   ["food", "خوراک"],
   ["trans", "حمل‌ونقل"],
@@ -166,7 +206,7 @@ const CATS = [
 const newState = (cur = "تومان") => ({
   v: 3,
   cur,
-  accounts: [{ id: uid(), name: "نقد", type: "cash", opening: 0 }],
+  accounts: [{ id: uid(), name: "نقد", type: "bank", opening: 0 }],
   cats: CATS.map((c) => ({
     id: uid(),
     name: c[1],
@@ -178,6 +218,7 @@ const newState = (cur = "تومان") => ({
   ]),
   tx: [],
   budgets: {},
+  groups: [],
   goals: [],
   rec: [],
 });
@@ -194,6 +235,29 @@ const withCategoryEmojis = (state) => {
   });
   return { state: changed ? { ...state, cats } : state, changed };
 };
+// گروه‌ها فقط سازمان‌دهی محلی همین حساب‌اند؛ حذف گروه هیچ تراکنشی را حذف نمی‌کند.
+const withCategoryGroups = (state) => {
+  if (!state || !Array.isArray(state.cats)) return { state, changed: false };
+  const groups = Array.isArray(state.groups)
+    ? state.groups.filter(
+        (group) =>
+          group &&
+          typeof group.id === "string" &&
+          typeof group.name === "string" &&
+          (group.kind === "expense" || group.kind === "income"),
+      )
+    : [];
+  const valid = new Set(groups.map((group) => group.id));
+  let changed = !Array.isArray(state.groups);
+  const cats = state.cats.map((category) => {
+    if (category.group && !valid.has(category.group)) {
+      changed = true;
+      return { ...category, group: null };
+    }
+    return category;
+  });
+  return { state: { ...state, groups, cats }, changed };
+};
 // state نسخهٔ ۲ (اهداف با saved) هنگام بارگذاری به مدل مشارکتی مهاجرت می‌کند؛
 // مهاجرت idempotent است و دادهٔ سایر بخش‌ها دست‌نخورده می‌ماند.
 let stateUpgraded = false;
@@ -209,7 +273,9 @@ const loadState = () => {
   if (!migrated.state) return newState();
   const normalized = withCategoryEmojis(migrated.state);
   if (normalized.changed) stateUpgraded = true;
-  return normalized.state;
+  const grouped = withCategoryGroups(normalized.state);
+  if (grouped.changed) stateUpgraded = true;
+  return grouped.state;
 };
 let S = loadState();
 const persist = () => {
@@ -257,6 +323,8 @@ const PAGE_ICONS = {
   rec: '<path d="M4 11a8 8 0 0 1 14-5l2 2M20 13a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/>',
   ai: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  admin: '<path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/>',
 };
 const navIcon = (key) =>
   `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PAGE_ICONS[key] || PAGE_ICONS.dash}</svg>`;
@@ -295,12 +363,18 @@ const NAV_GROUPS = [
     title: "ابزارها",
     items: [
       ["ai", "دستیار"],
+      ["profile", "پروفایل"],
       ["set", "تنظیمات"],
     ],
   },
 ];
 const NAV = NAV_GROUPS.flatMap((group) => group.items);
 const PAGE_TITLES = Object.fromEntries(NAV);
+PAGE_TITLES.admin = "پنل مدیریت";
+const navGroups = () =>
+  Cloud.user?.role === "ADMIN"
+    ? NAV_GROUPS.concat([{ title: "مدیریت سامانه", items: [["admin", "پنل مدیریت"]] }])
+    : NAV_GROUPS;
 let ui = {
   page: "dash",
   off: 0,
@@ -310,6 +384,7 @@ let ui = {
   flash: "",
   theme: initialTheme,
   navOpen: window.innerWidth >= 1024,
+  txLimit: 100,
   ft: "",
   fc: "",
   fa: "",
@@ -524,7 +599,8 @@ async function cloudLoad() {
     opening: Number(DaraMoney.divide(a.opening_balance, f)),
   }));
   S.accounts = sa.concat(S.accounts.filter((a) => !sa.some((x) => x.id === a.id)));
-  const sc = L.categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind.toLowerCase() }));
+  const localCategories = new Map(S.cats.map((category) => [category.id, category]));
+  const sc = L.categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind.toLowerCase(), group: localCategories.get(c.id)?.group || null }));
   S.cats = sc.concat(S.cats.filter((c) => !sc.some((x) => x.id === c.id)));
   S.tx = L.transactions.map((t) => ({
     id: t.id,
@@ -539,6 +615,10 @@ async function cloudLoad() {
   }));
   Cloud.status = "in";
   window.DARA_IS_AUTHENTICATED = true;
+  if (Cloud.user?.theme === "dark" || Cloud.user?.theme === "light") {
+    ui.theme = Cloud.user.theme;
+    applyTheme(ui.theme);
+  }
   persist();
   R();
 }
@@ -728,6 +808,135 @@ const A = {
       alert("خروج از حساب ناموفق بود: " + error.message);
     }
   },
+  onboarding: async (step) => {
+    if (Cloud.status !== "in") return;
+    try {
+      const value = Math.max(0, Math.min(3, Number(step) || 0));
+      const user = await api("PATCH", "/me", {
+        onboarding_step: value,
+        onboarding_completed: value >= 3,
+      });
+      Cloud.user = user;
+      R();
+    } catch (error) {
+      alert(error.message);
+    }
+  },  saveProfile: async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const error = form.querySelector("[data-profile-error]");
+    error.textContent = "";
+    const data = Object.fromEntries(new FormData(form));
+    const body = {
+      first_name: String(data.first_name || "").trim(),
+      last_name: String(data.last_name || "").trim(),
+      display_name: String(data.display_name || "").trim() || null,
+      phone: String(data.phone || "").trim() || null,
+      country: String(data.country || "").trim().toUpperCase() || null,
+      city: String(data.city || "").trim() || null,
+      date_of_birth: String(data.date_of_birth || "").trim() || null,
+      marital_status: String(data.marital_status || "").trim() || null,
+      is_parent: form.is_parent.checked,
+      children_count: form.is_parent.checked ? Number(data.children_count || 0) : null,
+      preferred_language: data.preferred_language,
+      calendar: data.calendar,
+      time_zone: data.time_zone,
+      theme: data.theme,
+      onboarding_step: Math.max(1, Number(Cloud.user?.onboarding_step || 0)),
+    };
+    try {
+      const user = await api("PATCH", "/me", body);
+      Cloud.user = user;
+      Cloud.profileNotice = "پروفایل ذخیره شد.";
+      if (user.theme) applyTheme(user.theme);
+      R();
+    } catch (exception) {
+      error.textContent = exception.message;
+    }
+  },
+  changePassword: async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const error = form.querySelector("[data-password-error]");
+    error.textContent = "";
+    const data = Object.fromEntries(new FormData(form));
+    if (data.new_password !== data.confirm) {
+      error.textContent = "گذرواژهٔ جدید و تکرار آن یکسان نیستند.";
+      return;
+    }
+    try {
+      await api("POST", "/auth/change-password", {
+        current_password: data.current_password,
+        new_password: data.new_password,
+      });
+      form.reset();
+      error.textContent = "گذرواژه تغییر کرد؛ سایر نشست‌ها ابطال شدند.";
+    } catch (exception) {
+      error.textContent = exception.message;
+    }
+  },
+  deleteAccount: async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const error = form.querySelector("[data-delete-error]");
+    error.textContent = "";
+    if (!form.confirm.checked) {
+      error.textContent = "برای حذف، تأیید صریح لازم است.";
+      return;
+    }
+    if (!confirm("حساب و همهٔ داده‌های مالی متصل برای همیشه حذف شود؟")) return;
+    try {
+      await api("DELETE", "/me", { password: form.password.value });
+      window.location.replace("/legacy/index.html?preview=1");
+    } catch (exception) {
+      error.textContent = exception.message;
+    }
+  },
+  loadSessions: async () => {
+    const box = document.getElementById("profileSessions");
+    if (!box) return;
+    box.textContent = "در حال دریافت…";
+    try {
+      const sessions = await api("GET", "/auth/sessions");
+      box.innerHTML = `<ul>${sessions.map((session) => `<li class="row"><div><b>${E(session.device)}</b><small>${session.current ? "نشست فعلی" : "نشست دیگر"} · آخرین فعالیت: ${fd(session.last_seen.slice(0, 10))}</small></div></li>`).join("")}</ul>`;
+    } catch (exception) {
+      box.textContent = exception.message;
+    }
+  },
+  adminLoad: async () => {
+    ui.adminLoading = true;
+    try {
+      const query = encodeURIComponent(ui.adminQuery || "");
+      const [stats, users, audit, health] = await Promise.all([
+        api("GET", "/admin/stats"),
+        api("GET", `/admin/users?q=${query}&limit=50`),
+        api("GET", "/admin/audit?limit=50"),
+        api("GET", "/health").catch(() => ({ status: "unavailable" })),
+      ]);
+      ui.adminData = { stats, users: users.users, audit: audit.entries, health };
+    } catch (exception) {
+      ui.adminData = { error: exception.message };
+    } finally {
+      ui.adminLoading = false;
+      R();
+    }
+  },
+  adminSearch: (event) => {
+    event.preventDefault();
+    ui.adminQuery = String(new FormData(event.target).get("q") || "").trim();
+    ui.adminData = null;
+    void A.adminLoad();
+  },
+  setUserRole: async (id, role) => {
+    if (!confirm(`نقش این کاربر به ${role === "ADMIN" ? "مدیر" : "کاربر"} تغییر کند؟`)) return;
+    try {
+      await api("PATCH", `/admin/users/${id}/role`, { role });
+      ui.adminData = null;
+      await A.adminLoad();
+    } catch (exception) {
+      alert(exception.message);
+    }
+  },
   nav: (p) => {
     ui.page = p;
     if (window.innerWidth < 1024) ui.navOpen = false;
@@ -747,11 +956,20 @@ const A = {
     applyTheme(ui.theme);
     R();
   },
+  themeChoice: (value) => {
+    ui.theme = value === "dark" ? "dark" : "light";
+    applyTheme(ui.theme);
+    R();
+  },
   sh: (k) => {
     ui.off = k ? ui.off + k : 0;
     R();
   },
 
+  moreTx: () => {
+    ui.txLimit = (ui.txLimit || 100) + 100;
+    R();
+  },
   reportCsv: () => {
     const state = ui.report;
     if (!state) return;
@@ -927,7 +1145,6 @@ const A = {
           l: "نوع",
           t: "sel",
           o: [
-            ["cash", "نقد"],
             ["bank", "بانکی"],
             ["savings", "پس‌انداز"],
           ],
@@ -982,18 +1199,85 @@ const A = {
             ["income", "درآمد"],
           ],
         },
+        {
+          k: "group",
+          l: "گروه (اختیاری)",
+          t: "sel",
+          o: [["", "بدون گروه"]].concat(
+            S.groups.map((group) => [
+              group.id,
+              `${group.name} (${group.kind === "income" ? "درآمد" : "هزینه"})`,
+            ]),
+          ),
+        },
         { k: "emoji", l: "ایموجی (اختیاری)", t: "emoji" },
       ],
       {},
       (d) => {
         const error = DaraCategories.validate(d.name, d.kind, S.cats);
         if (error) return error;
+        const group = S.groups.find((item) => item.id === d.group);
+        if (group && group.kind !== d.kind) return "گروه انتخابی با نوع دسته هم‌خوان نیست.";
         S.cats.push({
           ...DaraCategories.create(d.name, d.kind, uid()),
           emoji: DaraGoals.normalizeEmoji(d.emoji),
+          group: group ? group.id : null,
         });
       },
     ),
+  group: () =>
+    form(
+      "گروه دسته‌بندی",
+      [
+        { k: "name", l: "نام گروه" },
+        {
+          k: "kind",
+          l: "نوع",
+          t: "sel",
+          o: [
+            ["expense", "هزینه"],
+            ["income", "درآمد"],
+          ],
+        },
+      ],
+      {},
+      (d) => {
+        const name = String(d.name || "").trim();
+        if (name.length < 2) return "نام گروه باید حداقل دو کاراکتر باشد.";
+        const duplicate = S.groups.some(
+          (group) => group.kind === d.kind && group.name.trim().toLowerCase() === name.toLowerCase(),
+        );
+        if (duplicate) return "گروهی با همین نام و نوع وجود دارد.";
+        S.groups.push({ id: uid(), name, kind: d.kind });
+      },
+    ),
+  deleteGroup: (id) => {
+    const group = S.groups.find((item) => item.id === id);
+    if (!group) return;
+    const count = S.cats.filter((category) => category.group === id).length;
+    if (count > 0) {
+      alert("این گروه دسته‌بندی دارد. ابتدا دسته‌ها را به گروه دیگری منتقل کنید؛ هیچ تراکنشی حذف نمی‌شود.");
+      return;
+    }
+    if (!confirm(`گروه «${group.name}» حذف شود؟`)) return;
+    S.groups = S.groups.filter((item) => item.id !== id);
+    persist();
+    R();
+  },
+  setCategoryGroup: (categoryId, groupId) => {
+    const category = S.cats.find((item) => item.id === categoryId);
+    const group = S.groups.find((item) => item.id === groupId) || null;
+    if (!category) return;
+    if (group && group.kind !== category.kind) {
+      alert("گروه انتخابی با نوع دسته هم‌خوان نیست.");
+      return;
+    }
+    S.cats = S.cats.map((item) =>
+      item.id === categoryId ? { ...item, group: group ? group.id : null } : item,
+    );
+    persist();
+    R();
+  },
   reset: () => {
     if (confirm("همه داده‌ها پاک شود؟ این کار قابل بازگشت نیست.")) {
       S = newState(S.cur);
@@ -1020,7 +1304,7 @@ const A = {
 const txRow = (t) => {
   const tr = t.type === "transfer",
     s = tr ? "" : t.type === "income" ? "+" : "−";
-  return `<li class=row><div><b>${E(t.desc || (t.cat ? catText(t.cat) : "—"))}</b><small>${fd(t.date)} · ${tr ? `از ${E(an(t.acc))} به ${E(an(t.to))}` : E(cn(t.cat)) + " · " + E(an(t.acc))}</small></div><span class="${tr ? "mu" : t.type === "income" ? "pos" : "neg"}">${s}${M(t.amount)}</span><span><button class=b onclick="A.tx('${t.id}')">ویرایش</button> <button class=b onclick="A.dtx('${t.id}')">حذف</button></span></li>`;
+  return `<li class=row><div><b>${E(t.desc || (t.cat ? catText(t.cat) : "—"))}</b><small>${fd(t.date)} · ${altDate(t.date)} · ${tr ? `از ${E(an(t.acc))} به ${E(an(t.to))}` : E(cn(t.cat)) + " · " + E(an(t.acc))}</small></div><span class="${tr ? "mu" : t.type === "income" ? "pos" : "neg"}">${s}${M(t.amount)}</span><span><button class=b onclick="A.tx('${t.id}')">ویرایش</button> <button class=b onclick="A.dtx('${t.id}')">حذف</button></span></li>`;
 };
 const budRows = (bc, only) =>
   Object.entries(S.budgets)
@@ -1496,7 +1780,7 @@ const openContributionDialog = (goalId, contributionId) => {
     setFieldError(dialog, "amount", amount ? "" : "مبلغ پس‌انداز باید عدد صحیح و بزرگ‌تر از صفر باشد.");
     setFieldError(dialog, "date", date && date <= today() ? "" : "تاریخ پس‌انداز نمی‌تواند در آینده باشد.");
     if (!amount) {
-      money.focus();
+      amountInput.focus();
       return;
     }
     if (!date || date > today()) {
@@ -1521,7 +1805,7 @@ const openContributionDialog = (goalId, contributionId) => {
     dialog.close();
     R();
   };
-  money.focus();
+  amountInput.focus();
 };
 
 const GOAL_PRIORITY_LABELS = {
@@ -1879,10 +2163,12 @@ const pages = {
       )
       .join("");
     const months = [];
+    let monthBase = shift(today(), ui.off - 5);
     for (let offset = 5; offset >= 0; offset -= 1) {
-      const base = shift(today(), ui.off - offset);
-      const monthTotals = totals(S.tx.filter((entry) => inR(entry, range(base))));
-      months.push({ label: fmn(base), income: monthTotals.i, expense: monthTotals.e });
+      const monthRange = range(monthBase);
+      const monthTotals = totals(S.tx.filter((entry) => inR(entry, monthRange)));
+      months.push({ label: fmn(monthBase), income: monthTotals.i, expense: monthTotals.e });
+      monthBase = addDays(monthRange.e, 1);
     }
     const flowChart = DaraCharts.bar({
       labels: months.map((month) => month.label),
@@ -1910,7 +2196,7 @@ const pages = {
       .sort((left, right) => (left.date < right.date ? 1 : -1))
       .slice(0, 6)
       .map(
-        (entry) => `<tr><td><b>${E(entry.desc || (entry.cat ? cn(entry.cat) : "—"))}</b><small>${entry.cat ? E(catText(entry.cat)) : "بدون دسته"}</small></td><td>${E(an(entry.acc))}</td><td>${fd(entry.date)}</td><td><span class="badge badge-${entry.type}">${entry.type === "income" ? "درآمد" : entry.type === "transfer" ? "انتقال" : "هزینه"}</span></td><td class="${entry.type === "income" ? "pos" : entry.type === "expense" ? "neg" : ""}">${entry.type === "transfer" ? M(entry.amount) : `${entry.type === "income" ? "+" : "−"}${M(entry.amount)}`}</td></tr>`,
+        (entry) => `<tr><td><b>${E(entry.desc || (entry.cat ? cn(entry.cat) : "—"))}</b><small>${entry.cat ? E(catText(entry.cat)) : "بدون دسته"}</small></td><td>${E(an(entry.acc))}</td><td>${fd(entry.date)}<small>${altDate(entry.date)}</small></td><td><span class="badge badge-${entry.type}">${entry.type === "income" ? "درآمد" : entry.type === "transfer" ? "انتقال" : "هزینه"}</span></td><td class="${entry.type === "income" ? "pos" : entry.type === "expense" ? "neg" : ""}">${entry.type === "transfer" ? M(entry.amount) : `${entry.type === "income" ? "+" : "−"}${M(entry.amount)}`}</td></tr>`,
       )
       .join("");
     const goals = S.goals.slice(0, 4).map(goalSummaryRow).join("");
@@ -1928,8 +2214,16 @@ const pages = {
         insights.push(`بودجهٔ «${cn(categoryId)}» ${M(byCategory[categoryId] - limit)} بیشتر شده است.`);
     });
     const firstUse = !S.tx.length && !S.goals.length;
-    const monthNav = `<div class="page-toolbar"><div class="segmented"><button class="btn btn-ghost" type="button" onclick="A.sh(-1)" aria-label="ماه قبل">›</button><span>${fmn(per().b)}</span><button class="btn btn-ghost" type="button" onclick="A.sh(1)" aria-label="ماه بعد">‹</button>${ui.off ? '<button class="btn btn-ghost" type="button" onclick="A.sh(0)">این ماه</button>' : ""}</div><span class="toolbar-hint">${faNum(tx.length)} تراکنش در این ماه</span></div>`;
-    return `${monthNav}
+    const onboardingStep = Number(Cloud.user?.onboarding_step || 0);
+    const onboarding =
+      Cloud.status === "in" && onboardingStep < 3
+        ? `<section class="card onboarding"><header class="card-head"><div><h3>شروع گام‌به‌گام دارا</h3><small>مرحلهٔ ${faNum(onboardingStep + 1)} از ۳</small></div><button class="b" type="button" onclick="A.onboarding(3)">رد کردن</button></header>
+            <div class="onboarding-progress"><span style="width:${Math.round(((onboardingStep + 1) / 3) * 100)}%"></span></div>
+            <p class="mu">${onboardingStep === 0 ? "نام نمایشی و ترجیحات خود را در پروفایل کامل کنید." : onboardingStep === 1 ? "اولین درآمد یا هزینهٔ خود را ثبت کنید." : "یک هدف پس‌انداز بسازید یا بودجه تعیین کنید."}</p>
+            <div class="onboarding-actions">${onboardingStep === 0 ? '<button class="btn btn-primary" type="button" onclick="A.nav(\'profile\')">تکمیل پروفایل</button>' : onboardingStep === 1 ? '<button class="btn btn-primary" type="button" onclick="A.tx()">ثبت اولین تراکنش</button>' : '<button class="btn btn-primary" type="button" onclick="A.goal()">ساخت هدف</button>'}<button class="btn btn-ghost" type="button" onclick="A.onboarding(${onboardingStep + 1})">مرحلهٔ بعد</button></div>
+          </section>`
+        : "";    const monthNav = `<div class="page-toolbar"><div class="segmented"><button class="btn btn-ghost" type="button" onclick="A.sh(-1)" aria-label="ماه قبل">›</button><span>${fmn(per().b)}</span><button class="btn btn-ghost" type="button" onclick="A.sh(1)" aria-label="ماه بعد">‹</button>${ui.off ? '<button class="btn btn-ghost" type="button" onclick="A.sh(0)">این ماه</button>' : ""}</div><span class="toolbar-hint">${faNum(tx.length)} تراکنش در این ماه</span></div>`;
+    return `${onboarding}${monthNav}
       <div class="kpi-grid">${kpis}</div>
       ${
         firstUse
@@ -1964,6 +2258,7 @@ const pages = {
       )
       .sort((left, right) => (left.date < right.date ? 1 : -1));
     const summary = totals(list);
+    const visible = list.slice(0, Math.max(50, ui.txLimit || 100));
     const select = (key, options) =>
       `<select onchange="ui.${key}=this.value;R()"><option value="">همه</option>${options.map(([value, label]) => `<option value="${E(value)}"${ui[key] === value ? " selected" : ""}>${E(label)}</option>`).join("")}</select>`;
     const months = [];
@@ -2019,7 +2314,7 @@ const pages = {
         <section class="card chart-card"><header class="card-head"><div><h3>تعداد تراکنش‌ها</h3><small>روند شش‌ماهه</small></div></header>${counts}</section>
         <section class="card"><header class="card-head"><div><h3>راهنمای نمودارها</h3><small>تعامل سریع</small></div></header><ul class="insight-list"><li>ستون‌های ماه: همان ماه در فهرست پایین نمایش داده می‌شود.</li><li>بخش‌های Donut: دستهٔ هزینه را فیلتر می‌کند.</li><li>انتقال بین حساب‌ها در درآمد/هزینه شمرده نمی‌شود.</li></ul></section>
       </div>
-      <section class="card"><header class="card-head"><div><h3>فهرست تراکنش‌ها</h3><small>${faNum(list.length)} نتیجه</small></div></header><ul>${list.map(txRow).join("") || '<p class="mu">تراکنشی با این فیلترها پیدا نشد.</p>'}</ul></section>`;
+      <section class="card"><header class="card-head"><div><h3>فهرست تراکنش‌ها</h3><small>${faNum(list.length)} نتیجه</small></div></header><ul>${visible.map(txRow).join("") || '<p class="mu">تراکنشی با این فیلترها پیدا نشد.</p>'}</ul>${list.length > visible.length ? `<div class="list-more"><small>نمایش ${faNum(visible.length)} از ${faNum(list.length)} تراکنش</small><button class="btn btn-ghost" type="button" onclick="A.moreTx()">نمایش بیشتر</button></div>` : ""}</section>`;
   },
   bud() {
     const { r } = per();
@@ -2129,7 +2424,7 @@ const pages = {
       const balance = balancesNow[account.id] || 0;
       const related = S.tx.filter((entry) => entry.acc === account.id || entry.to === account.id);
       const last = related.reduce((latest, entry) => (latest == null || entry.date > latest ? entry.date : latest), null);
-      const type = account.type === "bank" ? "بانکی" : account.type === "savings" ? "پس‌انداز" : "نقدی";
+      const type = account.type === "bank" ? "بانکی" : account.type === "savings" ? "پس‌انداز" : "حساب";
       return `<tr><td><b>${E(account.name)}</b><small>${type}${account.emoji ? " " + E(account.emoji) : ""}</small></td><td>${M(balance)} ${E(S.cur)}</td><td>${total ? faNum(Math.round((balance / total) * 100)) : "۰"}٪</td><td>${faNum(related.length)}</td><td>${last ? fd(last) : "بدون فعالیت"}</td></tr>`;
     }).join("");
     const items = S.accounts.map((account, index) => ({
@@ -2151,7 +2446,7 @@ const pages = {
           ariaLabel: "مقایسهٔ موجودی حساب‌ها",
         })
       : DaraCharts.empty("حسابی ثبت نشده است.");
-    const shortDate = (iso) => new Intl.DateTimeFormat("fa-IR", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
+    const shortDate = (iso) => (prefersGregorian() ? shortGregFmt : shortDateFmt).format(new Date(iso + "T00:00:00Z"));
     const histories = S.accounts.slice(0, 3).map((account) => {
       let value = account.opening;
       const points = [{ date: null, value }];
@@ -2268,9 +2563,158 @@ const pages = {
       ? window.DaraPhase5UI.renderNotifications(S, { start: current.s, end: current.e })
       : `<h2>یادآورها</h2><section class="card">ماژول یادآورها هنوز بارگذاری نشده است.</section>`;
   },
+  profile() {
+    const u = Cloud.user || {};
+    const v = (value) => E(value == null ? "" : String(value));
+    if (Cloud.status !== "in") {
+      return `<h2>پروفایل</h2>${card("نیاز به ورود", '<p>برای مشاهده و ویرایش پروفایل باید وارد حساب شوید.</p><button class="btn btn-primary" type="button" onclick="A.openAccount()">ورود / ساخت حساب</button>')}`;
+    }
+    const status = Cloud.profileNotice
+      ? `<p class="phase5-status" role="status">${E(Cloud.profileNotice)}</p>`
+      : "";
+    return `<h2>پروفایل</h2>
+      <p class="mu">اطلاعات شخصی و ترجیحات حساب شما. فیلدهای ستاره‌دار الزامی نیستند مگر در فرم مشخص شود.</p>
+      ${status}
+      <form id="profileForm" onsubmit="A.saveProfile(event)">
+        <section class="card"><header class="card-head"><div><h3>اطلاعات شخصی</h3><small>نام نمایشی در رابط استفاده می‌شود</small></div></header>
+          <div class="form-grid">
+            <label>نام<input name="first_name" maxlength="50" value="${v(u.first_name)}"></label>
+            <label>نام خانوادگی<input name="last_name" maxlength="50" value="${v(u.last_name)}"></label>
+            <label>نام نمایشی<input name="display_name" maxlength="80" value="${v(u.display_name)}"></label>
+            <label>نام کاربری<input value="${v(u.username)}" disabled></label>
+            <label>تلفن همراه (تأییدنشده؛ سرویس پیامک پیکربندی نشده)<input name="phone" maxlength="20" inputmode="tel" placeholder="+98912..." value="${v(u.phone)}"></label>
+            <label>ایمیل<input value="${v(u.email)}" disabled></label>
+          </div>
+          <p class="mu">${u.email ? "ایمیل ثبت شده است؛ تأیید ایمیل هنوز انجام نشده و به سرویس ایمیل نیاز دارد." : "ایمیلی ثبت نشده است؛ برای بازیابی گذرواژه می‌توانید بعداً اضافه کنید."}</p>
+        </section>
+        <section class="card"><header class="card-head"><div><h3>اطلاعات تکمیلی</h3><small>همهٔ این فیلدها اختیاری‌اند</small></div></header>
+          <div class="form-grid">
+            <label>کد کشور<input name="country" maxlength="2" placeholder="IR" value="${v(u.country)}"></label>
+            <label>شهر<input name="city" maxlength="80" value="${v(u.city)}"></label>
+            <label>تاریخ تولد<input name="date_of_birth" type="date" value="${v(u.date_of_birth)}"></label>
+            <label>وضعیت تأهل<select name="marital_status">
+              <option value=""${!u.marital_status ? " selected" : ""}>بدون پاسخ</option>
+              <option value="single"${u.marital_status === "single" ? " selected" : ""}>مجرد</option>
+              <option value="married"${u.marital_status === "married" ? " selected" : ""}>متأهل</option>
+              <option value="prefer_not_to_say"${u.marital_status === "prefer_not_to_say" ? " selected" : ""}>ترجیح می‌دهم نگویم</option>
+            </select></label>
+            <label class="phase5-check"><input name="is_parent" type="checkbox"${u.is_parent ? " checked" : ""}> والد هستم</label>
+            <label>تعداد فرزندان<input name="children_count" type="number" min="0" max="20" value="${v(u.children_count)}"></label>
+          </div>
+          <p class="mu">این اطلاعات فقط برای زمینهٔ مالی شخصی است و هیچ اثری بر دسترسی سیستمی ندارد.</p>
+        </section>
+        <section class="card"><header class="card-head"><div><h3>ترجیحات حساب</h3><small>زبان، تقویم و منطقهٔ زمانی</small></div></header>
+          <div class="form-grid">
+            <label>زبان<select name="preferred_language">
+              <option value="fa"${u.preferred_language !== "en" ? " selected" : ""}>فارسی</option>
+              <option value="en"${u.preferred_language === "en" ? " selected" : ""}>English</option>
+            </select></label>
+            <label>تقویم<select name="calendar">
+              <option value="jalali"${u.calendar !== "gregory" ? " selected" : ""}>شمسی (جلالی)</option>
+              <option value="gregory"${u.calendar === "gregory" ? " selected" : ""}>میلادی</option>
+            </select></label>
+            <label>منطقهٔ زمانی<input name="time_zone" maxlength="64" value="${v(u.time_zone || "Asia/Tehran")}"></label>
+            <label>تم<select name="theme">
+              <option value="light"${u.theme !== "dark" ? " selected" : ""}>روشن</option>
+              <option value="dark"${u.theme === "dark" ? " selected" : ""}>تاریک</option>
+            </select></label>
+          </div>
+          <p class="mu">تغییر زبان رابط فعلاً در حال تکمیل است؛ تقویم انتخابی در نمایش تاریخ‌ها اعمال می‌شود.</p>
+        </section>
+        <div class="page-toolbar"><button class="btn btn-primary" type="submit">ذخیرهٔ پروفایل</button><span class="mu" data-profile-error role="alert"></span></div>
+      </form>
+      <section class="card"><header class="card-head"><div><h3>امنیت</h3><small>تغییر گذرواژه و نشست‌ها</small></div></header>
+        <form onsubmit="A.changePassword(event)" class="form-grid">
+          <label>گذرواژهٔ فعلی<input name="current_password" type="password" autocomplete="current-password" required></label>
+          <label>گذرواژهٔ جدید<input name="new_password" type="password" autocomplete="new-password" minlength="10" required></label>
+          <label>تکرار گذرواژهٔ جدید<input name="confirm" type="password" autocomplete="new-password" minlength="10" required></label>
+          <div><button class="btn btn-ghost" type="submit">تغییر گذرواژه</button></div>
+          <p class="mu" data-password-error role="alert"></p>
+        </form>
+        <p class="mu">با تغییر گذرواژه، نشست‌های دیگر ابطال می‌شوند.</p>
+        <div id="profileSessions"><button class="btn btn-ghost" type="button" onclick="A.loadSessions()">نمایش نشست‌های فعال</button></div>
+      </section>
+      <section class="card"><header class="card-head"><div><h3>مدیریت حساب</h3><small>خروج یا حذف حساب</small></div></header>
+        <button class="btn btn-ghost" type="button" onclick="A.logout()">خروج از حساب</button>
+        <form onsubmit="A.deleteAccount(event)" class="form-grid" style="margin-top:16px">
+          <label>برای حذف، گذرواژه را وارد کنید<input name="password" type="password" autocomplete="current-password" required></label>
+          <label class="phase5-check"><input name="confirm" type="checkbox" required> می‌دانم حذف حساب بازگشت‌ناپذیر است.</label>
+          <div><button class="btn btn-ghost" type="submit" style="color:var(--danger)">حذف حساب</button></div>
+          <p class="mu" data-delete-error role="alert"></p>
+        </form>
+        <p class="mu">حذف حساب همهٔ داده‌های مالی متصل را طبق Cascade دیتابیس حذف می‌کند. این عملیات فقط با تأیید صریح شما انجام می‌شود.</p>
+      </section>`;
+  },
+  admin() {
+    if (!Cloud.user || Cloud.user.role !== "ADMIN") {
+      return `<h2>پنل مدیریت</h2>${card("دسترسی غیرمجاز", "<p>این بخش فقط برای مدیران سامانه است. کنترل نقش در سرور انجام می‌شود.</p>")}`;
+    }
+    if (!ui.adminData && !ui.adminLoading) {
+      ui.adminLoading = true;
+      void A.adminLoad();
+    }
+    if (!ui.adminData) return `<h2>پنل مدیریت</h2>${card("در حال بارگذاری", "<p>آمار مدیریتی در حال دریافت است…</p>")}`;
+    if (ui.adminData.error) return `<h2>پنل مدیریت</h2>${card("خطا", `<p>${E(ui.adminData.error)}</p><button class="btn btn-ghost" onclick="A.adminLoad()">تلاش دوباره</button>`)}`;
+    const stats = ui.adminData.stats;
+    const users = ui.adminData.users || [];
+    const audit = ui.adminData.audit || [];
+    return `<h2>پنل مدیریت</h2>
+      <p class="mu">این بخش از رابط کاربر جدا است. داده‌های مالی خصوصی کاربران در این صفحه نمایش داده نمی‌شود. وضعیت سامانه: <b>${ui.adminData.health?.status === "ok" ? "سالم" : "نامشخص"}</b>${ui.adminData.health?.database ? ` · دیتابیس: ${ui.adminData.health.database}` : ""}</p>
+      <div class="kpi-grid">
+        <article class="card kpi-card"><small>کل کاربران</small><b>${faNum(stats.total_users)}</b></article>
+        <article class="card kpi-card"><small>مدیران</small><b>${faNum(stats.admin_users)}</b></article>
+        <article class="card kpi-card"><small>ثبت‌نام ۷ روز اخیر</small><b>${faNum(stats.new_users_7d)}</b></article>
+        <article class="card kpi-card"><small>نشست‌های فعال</small><b>${faNum(stats.active_sessions)}</b></article>
+      </div>
+      <section class="card"><header class="card-head"><div><h3>کاربران</h3><small>${faNum(users.length)} نتیجه</small></div>
+        <form onsubmit="A.adminSearch(event)" class="page-toolbar"><input name="q" placeholder="جست‌وجوی نام کاربری..." value="${E(ui.adminQuery || "")}"><button class="btn btn-ghost">جست‌وجو</button></form>
+      </header>
+      <div class="table-wrap"><table><thead><tr><th>کاربر</th><th>ایمیل</th><th>نقش</th><th>تاریخ عضویت</th><th>عملیات</th></tr></thead><tbody>
+        ${users.map((user) => `<tr><td><b>${E(user.username)}</b><small>${E(user.display_name || "—")}</small></td><td>${E(user.email || "—")}</td><td><span class="tag">${user.role === "ADMIN" ? "مدیر" : "کاربر"}</span></td><td>${fd(user.created_at.slice(0, 10))}</td><td>${user.id === Cloud.user.id ? '<span class="mu">حساب شما</span>' : `<button class="b" type="button" onclick="A.setUserRole('${E(user.id)}','${user.role === "ADMIN" ? "USER" : "ADMIN"}')">${user.role === "ADMIN" ? "حذف مدیریت" : "ارتقا به مدیر"}</button>`}</td></tr>`).join("") || '<tr><td colspan="5">کاربری پیدا نشد.</td></tr>'}
+      </tbody></table></div></section>
+      <section class="card"><header class="card-head"><div><h3>گزارش اقدامات مدیریتی</h3><small>آخرین رخدادها</small></div></header>
+        <ul>${audit.map((entry) => `<li class="row"><div><b>${E(entry.action)}</b><small>${E(entry.actor_username)} → ${E(entry.target_username || "—")} · ${fd(entry.created_at.slice(0, 10))}</small></div><span class="mu">${E(entry.outcome)}</span></li>`).join("") || '<li class="mu">رخدادی ثبت نشده است.</li>'}</ul>
+      </section>`;
+  },
   set() {
     const bl = balances(S);
-    return `<h2>تنظیمات</h2>${card("حساب‌ها", `<ul>${S.accounts.map((a) => `<li class=row><div><b>${E(a.name)}</b><small>موجودی اولیه: ${M(a.opening)}</small></div><span>${M(bl[a.id])}</span><button class=b onclick="A.da('${a.id}')">حذف</button></li>`).join("")}</ul><button class=b onclick="A.acct()">+ حساب</button><p><small>موجودی = موجودی اولیه + درآمد − هزینه ± انتقال‌ها. انتقال‌ها درآمد یا هزینه حساب نمی‌شوند.</small></p>`)}${card("دسته‌بندی‌ها", `<p>${S.cats.map((c) => `<span class="tag ${c.kind === "income" ? "g" : ""}">${E(c.name)}</span> `).join("")}</p><button class=b onclick="A.cat()">+ دسته</button>`)}${card("واحد پول", `<label>نام واحد (همه مبالغ یک واحد دارند و تبدیل ارز انجام نمی‌شود)<select onchange="A.cur(this.value)">${displayUnits().map((u) => `<option value="${E(u)}"${S.cur === u ? " selected" : ""}>${E(u)}</option>`).join("")}</select></label>`)}${card("داده‌ها", `<button class=b onclick="A.reset()">پاک‌سازی داده‌های دفتر اصلی</button>`) }${window.DaraPhase5UI ? window.DaraPhase5UI.renderPrivacy(S) : ""}`;
+    const groups = Array.isArray(S.groups) ? S.groups : [];
+    const groupName = (id) => (groups.find((group) => group.id === id) || {}).name || "بدون گروه";
+    return `<h2>تنظیمات</h2>
+      <section class="card"><header class="card-head"><div><h3>حساب کاربری</h3><small>پروفایل، امنیت و ترجیحات شخصی</small></div><button class="btn btn-primary" type="button" onclick="A.nav('profile')">ویرایش پروفایل</button></header>
+        <p class="mu">نام نمایشی، زبان، تقویم، منطقهٔ زمانی و اطلاعات تماس در صفحهٔ پروفایل مدیریت می‌شوند.</p>
+      </section>
+      <section class="card"><header class="card-head"><div><h3>حساب‌ها</h3><small>موجودی هر حساب</small></div><button class="btn btn-ghost" type="button" onclick="A.acct()">+ حساب</button></header>
+        <ul>${S.accounts.map((account) => `<li class="row"><div><b>${E(account.name)}</b><small>موجودی اولیه: ${M(account.opening)}</small></div><span>${M(bl[account.id])}</span><button class="b" type="button" onclick="A.da('${account.id}')">حذف</button></li>`).join("")}</ul>
+        <p class="mu">موجودی = موجودی اولیه + درآمد − هزینه ± انتقال‌ها؛ انتقال‌ها درآمد یا هزینه حساب نمی‌شوند.</p>
+      </section>
+      <section class="card"><header class="card-head"><div><h3>گروه‌های دسته‌بندی</h3><small>سازمان‌دهی دلخواه، مستقل برای هر نوع تراکنش</small></div><button class="btn btn-ghost" type="button" onclick="A.group()">+ گروه</button></header>
+        ${groups.length ? `<ul>${groups.map((group) => `<li class="row"><div><b>${E(group.name)}</b><small>${group.kind === "income" ? "درآمد" : "هزینه"} · ${faNum(S.cats.filter((category) => category.group === group.id).length)} دسته</small></div><button class="b" type="button" onclick="A.deleteGroup('${E(group.id)}')">حذف</button></li>`).join("")}</ul>` : '<p class="mu">هنوز گروهی نساخته‌اید. گروه‌ها فقط برای مرتب‌سازی‌اند و داده‌ای حذف نمی‌کنند.</p>'}
+        <p class="mu">حذف گروه فقط وقتی مجاز است که هیچ دسته‌ای در آن نباشد؛ دسته‌ها و تراکنش‌ها دست‌نخورده می‌مانند.</p>
+      </section>
+      <section class="card"><header class="card-head"><div><h3>دسته‌بندی‌ها</h3><small>${faNum(S.cats.length)} دسته</small></div><button class="btn btn-ghost" type="button" onclick="A.cat()">+ دسته</button></header>
+        <ul>${S.cats.map((category) => {
+          const options = [`<option value="">بدون گروه</option>`].concat(
+            groups
+              .filter((group) => group.kind === category.kind)
+              .map((group) => `<option value="${E(group.id)}"${category.group === group.id ? " selected" : ""}>${E(group.name)}</option>`),
+          );
+          return `<li class="row"><div><b>${E(category.name)}</b><small>${category.kind === "income" ? "درآمد" : "هزینه"} · ${E(groupName(category.group))}</small></div><select aria-label="گروه ${E(category.name)}" onchange="A.setCategoryGroup('${E(category.id)}', this.value)">${options.join("")}</select></li>`;
+        }).join("")}</ul>
+        <p class="mu">انتقال دسته بین گروه‌ها هیچ تأثیری بر تراکنش‌های موجود ندارد.</p>
+      </section>
+      <section class="card"><header class="card-head"><div><h3>نمایش</h3><small>واحد پول و تم</small></div></header>
+        <div class="form-grid">
+          <label>واحد نمایش<select onchange="A.cur(this.value)">${displayUnits().map((unit) => `<option value="${E(unit)}"${S.cur === unit ? " selected" : ""}>${E(unit)}</option>`).join("")}</select></label>
+          <label>تم<select onchange="A.themeChoice(this.value)"><option value="light"${ui.theme !== "dark" ? " selected" : ""}>روشن</option><option value="dark"${ui.theme === "dark" ? " selected" : ""}>تاریک</option></select></label>
+        </div>
+        <p class="mu">تبدیل ارز انجام نمی‌شود؛ همهٔ مبالغ با یک واحد نگهداری می‌شوند.</p>
+      </section>
+      <section class="card"><header class="card-head"><div><h3>داده‌ها</h3><small>پشتیبان‌گیری و پاک‌سازی محلی</small></div></header>
+        <button class="b" type="button" onclick="A.reset()">پاک‌سازی داده‌های دفتر اصلی</button>
+        <p class="mu">این دکمه فقط کش محلی همین مرورگر را پاک می‌کند؛ داده‌های حساب متصل در سرور باقی می‌مانند.</p>
+      </section>
+      ${window.DaraPhase5UI ? window.DaraPhase5UI.renderPrivacy(S) : ""}`;
   },
 };
 const answer = (q) => {
@@ -2350,7 +2794,7 @@ const drawerHtml = () => `<div class="drawer-head">
   <button class="icon-btn" type="button" onclick="A.toggleNav()" aria-label="بستن منو">✕</button>
 </div>
 <div class="drawer-scroll">
-  ${NAV_GROUPS.map(
+  ${navGroups().map(
     (group) => `<div class="nav-group"><p class="nav-title">${group.title}</p>${group.items
       .map(
         ([key, label]) =>
@@ -2378,7 +2822,6 @@ const topbarHtml = () => `<button class="icon-btn menu-btn" type="button" data-m
   <div class="topbar-actions">
     <button class="btn btn-primary" type="button" onclick="A.tx()">+ تراکنش</button>
     <button class="icon-btn" type="button" onclick="A.theme()" aria-label="تغییر تم">${themeButtonHtml()}</button>
-    <button class="icon-btn" type="button" onclick="A.nav('set')" aria-label="پروفایل">${navIcon("set")}</button>
   </div>`;
 function R() {
   window.DARA_IS_AUTHENTICATED = Cloud.status === "in";

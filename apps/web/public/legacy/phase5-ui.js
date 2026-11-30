@@ -2,6 +2,13 @@
   "use strict";
 
   const Core = window.DaraPhase5Core;
+  const notificationDateFmts = new Map();
+  const notificationDate = (value, timeZone) => {
+    if (!notificationDateFmts.has(timeZone)) {
+      notificationDateFmts.set(timeZone, new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone }));
+    }
+    return notificationDateFmts.get(timeZone).format(new Date(value));
+  };
   const userSuffix = () => {
     const userId = window.DARA_USER_ID || "preview";
     return userId === "preview" ? "preview" : userId;
@@ -164,7 +171,7 @@
     const readIds = new Set(eventState.readIds);
     const unread = events.filter((event) => !readIds.has(event.id));
     const rows = events.map((event) =>
-      `<li class="row phase5-notification${readIds.has(event.id) ? " phase5-read" : ""}"><div><b>${escape(event.title)}</b><small>${escape(event.detail)}</small><small>${event.dueDate ? `سررسید: ${escape(event.dueDate)} · ` : ""}${event.categoryId ? `دسته: ${escape(window.DARA_CATEGORY_NAME(event.categoryId))} · ` : ""}ثبت: ${escape(new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeZone: prefs.timeZone }).format(new Date(event.createdAt)))}</small></div><span>${event.amount == null ? "" : escape(window.DARA_MONEY(event.amount))}</span>${readIds.has(event.id) ? '<span class="mu">خوانده‌شده</span>' : `<button class="b" type="button" data-phase5-read="${escape(event.id)}">خواندم</button>`}</li>`,
+      `<li class="row phase5-notification${readIds.has(event.id) ? " phase5-read" : ""}"><div><b>${escape(event.title)}</b><small>${escape(event.detail)}</small><small>${event.dueDate ? `سررسید: ${escape(event.dueDate)} · ` : ""}${event.categoryId ? `دسته: ${escape(window.DARA_CATEGORY_NAME(event.categoryId))} · ` : ""}ثبت: ${escape(notificationDate(event.createdAt, prefs.timeZone))}</small></div><span>${event.amount == null ? "" : escape(window.DARA_MONEY(event.amount))}</span>${readIds.has(event.id) ? '<span class="mu">خوانده‌شده</span>' : `<button class="b" type="button" data-phase5-read="${escape(event.id)}">خواندم</button>`}</li>`,
     ).join("");
     return `<div class="top"><div><h2 style="margin:0">یادآورها</h2><p class="market-intro">یادآورهای محلی همین دستگاه</p></div><span class="phase5-tag">${unread.length} خوانده‌نشده</span></div>${eventError ? status(`${eventError}؛ وضعیت خواندن فقط‌خواندنی است.`, true) : ""}${status("اعلان‌ها فقط هنگام بازکردن این صفحه از داده‌های محلی ساخته می‌شوند. ارسال push، ایمیل، پیامک، زمان‌بندی پس‌زمینه و ارسال اطلاعات مالی به کانال بیرونی فعال نیست.")}<section class="card"><h3>دسته‌بندی اعلان‌ها</h3>${Object.entries({
       budgetThreshold: "نزدیک‌شدن به ۸۰٪ بودجه",

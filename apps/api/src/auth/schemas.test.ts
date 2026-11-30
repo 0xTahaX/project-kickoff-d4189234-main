@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginSchema, registerSchema } from "./schemas.js";
+import { loginSchema, profileSchema, registerSchema } from "./schemas.js";
 import { normalizeUsername } from "./username.js";
 
 describe("username normalization", () => {
@@ -87,5 +87,36 @@ describe("login form", () => {
 
   it("rejects an empty password", () => {
     expect(loginSchema.safeParse({ username: "dara_user", password: "" }).success).toBe(false);
+  });
+});
+describe("profile form", () => {
+  it("accepts calendar and optional profile fields with normalized country", () => {
+    const result = profileSchema.safeParse({
+      display_name: "مدیر",
+      phone: "+989121234567",
+      country: "ir",
+      city: "تهران",
+      date_of_birth: "1990-01-01",
+      calendar: "gregory",
+      time_zone: "Asia/Tehran",
+      marital_status: "married",
+      is_parent: true,
+      children_count: 1,
+      onboarding_step: 2,
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.country).toBe("IR");
+    expect(result.data.calendar).toBe("gregory");
+  });
+
+  it("rejects invalid phone, date and an attempted role escalation", () => {
+    expect(profileSchema.safeParse({ phone: "abc" }).success).toBe(false);
+    expect(profileSchema.safeParse({ date_of_birth: "1990/01/01" }).success).toBe(false);
+    expect(profileSchema.safeParse({ role: "ADMIN" }).success).toBe(false);
+  });
+
+  it("rejects an empty profile update", () => {
+    expect(profileSchema.safeParse({}).success).toBe(false);
   });
 });

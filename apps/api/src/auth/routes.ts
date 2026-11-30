@@ -61,9 +61,23 @@ function publicUser(user: User) {
     username: user.username,
     first_name: user.firstName,
     last_name: user.lastName,
+    display_name: user.displayName ?? null,
     email: user.email,
+    phone: user.phone ?? null,
+    country: user.country ?? null,
+    city: user.city ?? null,
+    date_of_birth: user.dateOfBirth ? user.dateOfBirth.toISOString().slice(0, 10) : null,
+    marital_status: user.maritalStatus ?? null,
+    is_parent: user.isParent ?? null,
+    children_count: user.childrenCount ?? null,
     preferred_language: user.preferredLanguage,
     primary_currency: user.primaryCurrency,
+    calendar: user.calendar ?? "jalali",
+    time_zone: user.timeZone ?? "Asia/Tehran",
+    theme: user.theme ?? "light",
+    role: user.role ?? "USER",
+    onboarding_step: user.onboardingStep ?? 0,
+    onboarding_completed_at: user.onboardingCompletedAt?.toISOString() ?? null,
     created_at: user.createdAt.toISOString(),
   };
 }
@@ -357,8 +371,41 @@ export function createProfileRouter(
     async (request, response) => {
       const body = request.body as ReturnType<typeof profileSchema.parse>;
       const update: ProfileUpdate = {};
+      const emptyToNull = (value: string | null): string | null =>
+        value === "" ? null : value;
       if (body.first_name !== undefined) update.firstName = body.first_name;
       if (body.last_name !== undefined) update.lastName = body.last_name;
+      if (body.display_name !== undefined) update.displayName = emptyToNull(body.display_name ?? null);
+      if (body.phone !== undefined) update.phone = emptyToNull(body.phone ?? null);
+      if (body.country !== undefined) update.country = emptyToNull(body.country ?? null);
+      if (body.city !== undefined) update.city = emptyToNull(body.city ?? null);
+      if (body.marital_status !== undefined)
+        update.maritalStatus = emptyToNull(body.marital_status ?? null);
+      if (body.is_parent !== undefined) update.isParent = body.is_parent;
+      if (body.children_count !== undefined) update.childrenCount = body.children_count;
+      if (body.calendar !== undefined) update.calendar = body.calendar;
+      if (body.theme !== undefined) update.theme = body.theme;
+      if (body.onboarding_step !== undefined) update.onboardingStep = body.onboarding_step;
+      if (body.onboarding_completed !== undefined)
+        update.onboardingCompletedAt = body.onboarding_completed ? new Date() : null;
+      if (body.date_of_birth !== undefined) {
+        if (body.date_of_birth === null || body.date_of_birth === "") {
+          update.dateOfBirth = null;
+        } else {
+          const parsed = new Date(`${body.date_of_birth}T00:00:00.000Z`);
+          if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== body.date_of_birth || parsed > new Date())
+            throw new ApiError(400, "INVALID_DATE", "تاریخ تولد معتبر نیست.");
+          update.dateOfBirth = parsed;
+        }
+      }
+      if (body.time_zone !== undefined) {
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: body.time_zone });
+        } catch {
+          throw new ApiError(400, "INVALID_TIMEZONE", "منطقهٔ زمانی معتبر نیست.");
+        }
+        update.timeZone = body.time_zone;
+      }
       if (body.preferred_language !== undefined)
         update.preferredLanguage = body.preferred_language;
       if (body.primary_currency !== undefined) {

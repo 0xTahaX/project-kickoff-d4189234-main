@@ -2,6 +2,12 @@
   "use strict";
 
   const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+  const numberFmt = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 });
+  const dateFmt = new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Tehran",
+  });
   const STATUSES = {
     fresh: "به‌روز",
     stale: "قدیمی",
@@ -55,18 +61,14 @@
   }
 
   function formatNumber(value) {
-    return new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(value);
+    return numberFmt.format(value);
   }
 
   function formatDate(value) {
     if (!value) return "زمان ثبت نشده";
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return "زمان نامعتبر";
-    return new Intl.DateTimeFormat("fa-IR", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Asia/Tehran",
-    }).format(date);
+    return dateFmt.format(date);
   }
 
   function renderPrice(price, forceStale) {

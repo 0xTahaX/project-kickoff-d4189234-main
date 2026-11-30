@@ -40,6 +40,12 @@ enum RecurringKind {
   EXPENSE
 }
 
+// نقش دسترسی سیستمی است و نباید با وضعیت شخصی/خانوادگی کاربر اشتباه شود.
+enum UserRole {
+  USER
+  ADMIN
+}
+
 // کدها به ISO 4217 محدود و دقت اعشاری هر ارز صریح نگهداری می‌شود.
 model Currency {
   code             String             @id @db.Char(3)
@@ -69,12 +75,28 @@ model User {
   passwordSalt       String?             @map("password_salt") @db.VarChar(64)
   preferredLanguage  String              @default("fa") @map("preferred_language") @db.Char(2)
   primaryCurrency    String              @default("IRR") @map("primary_currency") @db.Char(3)
+  displayName        String?             @map("display_name") @db.VarChar(80)
+  phone              String?             @map("phone") @db.VarChar(32)
+  country            String?             @db.Char(2)
+  city               String?             @db.VarChar(80)
+  dateOfBirth        DateTime?           @map("date_of_birth") @db.Date
+  maritalStatus      String?             @map("marital_status") @db.VarChar(20)
+  isParent           Boolean?            @map("is_parent")
+  childrenCount      Int?                @map("children_count") @db.SmallInt
+  calendar           String              @default("jalali") @db.VarChar(10)
+  timeZone           String              @default("Asia/Tehran") @map("time_zone") @db.VarChar(64)
+  theme              String              @default("light") @db.VarChar(10)
+  role               UserRole            @default(USER)
+  onboardingStep     Int                 @default(0) @map("onboarding_step") @db.SmallInt
+  onboardingCompletedAt DateTime?        @map("onboarding_completed_at") @db.Timestamptz(6)
   acceptedTermsAt    DateTime            @map("accepted_terms_at") @db.Timestamptz(6)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   sessions           Session[]
   passwordResets     PasswordReset[]
   workspace          UserWorkspace[]
+  adminAuditLogs     AdminAuditLog[]     @relation("AdminActor")
+  adminAuditTargets  AdminAuditLog[]     @relation("AdminTarget")
   currency           Currency            @relation(fields: [primaryCurrency], references: [code], onDelete: Restrict)
   accounts           Account[]
   categories         Category[]
@@ -85,6 +107,7 @@ model User {
   debts              Debt[]
   assets             Asset[]
 
+  @@index([phone])
   @@map("users")
 }
 
@@ -274,4 +297,21 @@ model Asset {
 
   @@index([userId, valuedAt])
   @@map("assets")
+}
+
+// رخدادهای حساس پنل مدیریت؛ هیچ رمز، توکن یا دادهٔ مالی خصوصی در metadata ثبت نمی‌شود.
+model AdminAuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String   @map("actor_id") @db.Uuid
+  targetUserId String?  @map("target_user_id") @db.Uuid
+  action       String   @db.VarChar(60)
+  outcome      String   @default("success") @db.VarChar(20)
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actor        User     @relation("AdminActor", fields: [actorId], references: [id], onDelete: Cascade)
+  target       User?    @relation("AdminTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@map("admin_audit_logs")
 }

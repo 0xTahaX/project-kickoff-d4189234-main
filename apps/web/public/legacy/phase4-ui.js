@@ -2,6 +2,21 @@
   "use strict";
 
   const Core = window.DaraPhase4Core;
+  const numberFmts = new Map();
+  const numberFmt = (digits) => {
+    if (!numberFmts.has(digits)) numberFmts.set(digits, new Intl.NumberFormat("fa-IR", { maximumFractionDigits: digits }));
+    return numberFmts.get(digits);
+  };
+  const dateFmt = new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Tehran",
+  });
+  const shortDateFmt = new Intl.DateTimeFormat("fa-IR", {
+    month: "short",
+    day: "numeric",
+    timeZone: "Asia/Tehran",
+  });
   const STORE_KEY = () => {
     const userId = window.DARA_USER_ID || "preview";
     return userId === "preview" ? "dara.phase4.preview.v1" : `dara.phase4.${userId}.v1`;
@@ -82,18 +97,14 @@
 
   function format(value, digits = 8) {
     if (value == null || !Number.isFinite(Number(value))) return "—";
-    return new Intl.NumberFormat("fa-IR", { maximumFractionDigits: digits }).format(Number(value));
+    return numberFmt(digits).format(Number(value));
   }
 
   function dateLabel(value) {
     if (!value) return "ثبت نشده";
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return "تاریخ نامعتبر";
-    return new Intl.DateTimeFormat("fa-IR", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Asia/Tehran",
-    }).format(date);
+    return dateFmt.format(date);
   }
 
   function localDateTime(value = new Date()) {
@@ -556,8 +567,7 @@
     ].map(([label, value]) => `<div class="card kpi"><small>${escape(label)}${selectedCurrency ? ` · ${escape(selectedCurrency)}` : ""}</small><b>${value == null ? "—" : escape(value)}</b></div>`).join("");
     const charts = window.DaraCharts;
     const closedFiltered = displayed.filter((trade) => trade.status === "closed");
-    const shortDate = (iso) =>
-      new Intl.DateTimeFormat("fa-IR", { month: "short", day: "numeric", timeZone: "Asia/Tehran" }).format(new Date(iso));
+    const shortDate = (iso) => shortDateFmt.format(new Date(iso));
     const equityPoints = selectedAccount ? Core.equityCurve(state, selectedAccount) : [];
     const equityChart = charts && equityPoints.length > 1
       ? charts.line({ labels: equityPoints.map((point) => shortDate(point.at)), values: equityPoints.map((point) => Number(point.balance)), format: (value) => format(value, 2), ariaLabel: "Equity Curve" })
