@@ -4,7 +4,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>دارا | مدیریت مالی</title>
-    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#FFFFFF" id="themeColor" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/legacy/brand/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/legacy/brand/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/legacy/brand/apple-touch-icon.png" />
+    <link rel="manifest" href="/legacy/brand/manifest.webmanifest" />
+    <script>
+      // Set the resolved theme before CSS paints to avoid a flash; keep "system" distinct.
+      (function () {
+        try {
+          var stored = localStorage.getItem("dara.theme");
+          var pref = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+          var resolved = pref === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.dataset.themePreference = pref;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", resolved === "dark" ? "#000000" : "#FFFFFF");
+        } catch (_) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>

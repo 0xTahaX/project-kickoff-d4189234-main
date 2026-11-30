@@ -976,3 +976,27 @@ test("category groups can be created, reassigned and deleted without deleting ca
   await expect(page.locator(".card li.row").filter({ hasText: "گروه آزمایشی" })).toHaveCount(0);
   await expect(page.locator(".card li.row").filter({ hasText: "دستهٔ گروهی" })).toBeVisible();
 });
+
+
+test("theme follows the OS by default and persists explicit preferences", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/legacy/index.html?preview=1");
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const preference = () => page.evaluate(() => document.documentElement.dataset.themePreference);
+  await expect.poll(theme).toBe("dark");
+  await expect.poll(preference).toBe("system");
+  expect(await page.locator(".brand-logo img").first().evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+  await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", /favicon-32.png/);
+
+  await page.locator(".topbar .icon-btn[aria-label^='تم:']").click();
+  await expect.poll(theme).toBe("light");
+  await expect.poll(preference).toBe("light");
+  await page.reload();
+  await expect.poll(theme).toBe("light");
+
+  await page.evaluate(() => localStorage.setItem("dara.theme", "system"));
+  await page.reload();
+  await expect.poll(theme).toBe("dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(theme).toBe("light");
+});

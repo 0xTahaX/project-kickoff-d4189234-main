@@ -289,23 +289,44 @@ const persist = () => {
   if (Cloud.status === "in") window.DARA_SYNC_WORKSPACE?.("dashboard", S);
 };
 
-// ─── تم روشن/تاریک، هدر و منوی همبرگری ──────────────────────────────────────
+// ─── ترجیح تم: سیستم / روشن / تاریک ─────────────────────────────────────────
 const THEME_KEY = "dara.theme";
+const THEME_PREFERENCES = ["system", "light", "dark"];
+const isThemePreference = (value) => THEME_PREFERENCES.includes(value);
+const systemPrefersDark = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-color-scheme: dark)").matches;
+const resolveTheme = (preference) =>
+  preference === "system" ? (systemPrefersDark() ? "dark" : "light") : preference;
 const readTheme = () => {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "dark" || saved === "light") return saved;
+    if (isThemePreference(saved)) return saved;
   } catch {}
-  return "light";
+  // New/local users follow the OS until they choose explicitly.
+  return "system";
 };
-const applyTheme = (theme) => {
-  document.documentElement.dataset.theme = theme;
+const applyTheme = (preference) => {
+  const value = isThemePreference(preference) ? preference : "system";
+  const resolved = resolveTheme(value);
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.themePreference = value;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", resolved === "dark" ? "#000000" : "#FFFFFF");
   try {
-    localStorage.setItem(THEME_KEY, theme);
+    localStorage.setItem(THEME_KEY, value);
   } catch {}
 };
 const initialTheme = readTheme();
 applyTheme(initialTheme);
+if (typeof window.matchMedia === "function") {
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const onChange = () => {
+    if (readTheme() === "system") applyTheme("system");
+  };
+  if (typeof media.addEventListener === "function") media.addEventListener("change", onChange);
+  else if (typeof media.addListener === "function") media.addListener(onChange);
+}
 
 const PAGE_ICONS = {
   dash: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -615,10 +636,6 @@ async function cloudLoad() {
   }));
   Cloud.status = "in";
   window.DARA_IS_AUTHENTICATED = true;
-  if (Cloud.user?.theme === "dark" || Cloud.user?.theme === "light") {
-    ui.theme = Cloud.user.theme;
-    applyTheme(ui.theme);
-  }
   persist();
   R();
 }
@@ -699,7 +716,7 @@ const authPageBody = () => {
   return `<h2>ورود به دارا</h2><p class=mu>با نام کاربری و گذرواژه وارد شوید. حساب و اطلاعات شما در پایگاه داده ذخیره می‌شوند و از دستگاه‌های دیگر هم قابل دسترسی‌اند.</p><button class=b onclick="A.continueAsGuest()">ادامه بدون حساب (مهمان)</button>${authNotice()}<div class=auth-panel>${authTabs()}${loginForm()}</div>`;
 };
 // کل صفحهٔ ورود در یک ستون باریک و وسط‌چین نمایش داده می‌شود.
-const authPage = () => `<div class=auth-page>${authPageBody()}</div>`;
+const authPage = () => `<div class=auth-page><div class="auth-brand">${brandLogoHtml()}</div>${authPageBody()}</div>`;
 const signedIn = async (username, password, remember) => {
   await api("POST", "/auth/login", { username, password, remember });
   window.location.reload();
@@ -952,12 +969,14 @@ const A = {
     if (button) button.setAttribute("aria-expanded", String(ui.navOpen));
   },
   theme: () => {
-    ui.theme = ui.theme === "dark" ? "light" : "dark";
-    applyTheme(ui.theme);
+    const order = ["system", "light", "dark"];
+    const next = order[(order.indexOf(ui.theme) + 1) % order.length];
+    ui.theme = next;
+    applyTheme(next);
     R();
   },
   themeChoice: (value) => {
-    ui.theme = value === "dark" ? "dark" : "light";
+    ui.theme = isThemePreference(value) ? value : "system";
     applyTheme(ui.theme);
     R();
   },
@@ -2179,7 +2198,7 @@ const pages = {
       format: (value) => faNum(Math.round(value)),
       ariaLabel: "نمودار جریان نقدی شش ماه اخیر",
     });
-    const palette = ["#4f6bed", "#0ea5a4", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981", "#f97316", "#64748b"];
+    const palette = ["var(--chart-comparison)", "var(--chart-assets)", "var(--color-warning)", "var(--chart-expense)", "var(--color-secondary)", "var(--chart-income)", "var(--color-info)", "var(--chart-neutral)"];
     const donutItems = categories.slice(0, 6).map(([id, value], index) => ({
       label: cn(id),
       value,
@@ -2187,7 +2206,7 @@ const pages = {
       color: palette[index % palette.length],
     }));
     const other = categories.slice(6).reduce((total, [, value]) => total + value, 0);
-    if (other) donutItems.push({ label: "سایر", value: other, display: M(other), color: "#94a3b8" });
+    if (other) donutItems.push({ label: "سایر", value: other, display: M(other), color: "var(--chart-neutral)" });
     const donutChart = categories.length
       ? DaraCharts.donut({ items: donutItems, title: "هزینه" })
       : DaraCharts.empty("در این ماه هزینه‌ای ثبت نشده است.");
@@ -2281,7 +2300,7 @@ const pages = {
       format: (value) => faNum(value),
       ariaLabel: "تعداد تراکنش‌ها در ماه",
     });
-    const palette = ["#4f6bed", "#0ea5a4", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981", "#f97316", "#64748b"];
+    const palette = ["var(--chart-comparison)", "var(--chart-assets)", "var(--color-warning)", "var(--chart-expense)", "var(--color-secondary)", "var(--chart-income)", "var(--color-info)", "var(--chart-neutral)"];
     const categories = Object.entries(byCat(list)).sort((left, right) => right[1] - left[1]);
     const donut = categories.length
       ? DaraCharts.donut({
@@ -2320,7 +2339,7 @@ const pages = {
     const { r } = per();
     const spentByCategory = byCat(S.tx.filter((entry) => inR(entry, r)));
     const budgetIds = Object.keys(S.budgets).filter((id) => S.cats.some((category) => category.id === id));
-    const palette = ["#4f6bed", "#0ea5a4", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981"];
+    const palette = ["var(--chart-comparison)", "var(--chart-assets)", "var(--color-warning)", "var(--chart-expense)", "var(--color-secondary)", "var(--chart-income)"];
     const budgetChart = budgetIds.length
       ? DaraCharts.bar({
           labels: budgetIds.map((id) => cn(id)),
@@ -2419,7 +2438,7 @@ const pages = {
   accounts() {
     const balancesNow = balances(S);
     const total = sum(balancesNow);
-    const palette = ["#4f6bed", "#0ea5a4", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981"];
+    const palette = ["var(--chart-comparison)", "var(--chart-assets)", "var(--color-warning)", "var(--chart-expense)", "var(--color-secondary)", "var(--chart-income)"];
     const accountRows = S.accounts.map((account) => {
       const balance = balancesNow[account.id] || 0;
       const related = S.tx.filter((entry) => entry.acc === account.id || entry.to === account.id);
@@ -2495,7 +2514,7 @@ const pages = {
       name: "report-flow",
       ariaLabel: "گزارش درآمد و هزینه",
     });
-    const palette = ["#4f6bed", "#0ea5a4", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981", "#f97316", "#64748b"];
+    const palette = ["var(--chart-comparison)", "var(--chart-assets)", "var(--color-warning)", "var(--chart-expense)", "var(--color-secondary)", "var(--chart-income)", "var(--color-info)", "var(--chart-neutral)"];
     const donut = categories.length
       ? DaraCharts.donut({ items: categories.slice(0, 8).map(([id, value], index) => ({ label: cn(id), value, display: M(value), color: palette[index % palette.length], key: id })), title: "هزینه", name: "report-cat" })
       : DaraCharts.empty("در این بازه هزینه‌ای ثبت نشده است.");
@@ -2615,8 +2634,9 @@ const pages = {
             </select></label>
             <label>منطقهٔ زمانی<input name="time_zone" maxlength="64" value="${v(u.time_zone || "Asia/Tehran")}"></label>
             <label>تم<select name="theme">
-              <option value="light"${u.theme !== "dark" ? " selected" : ""}>روشن</option>
-              <option value="dark"${u.theme === "dark" ? " selected" : ""}>تاریک</option>
+              <option value="system"${ui.theme === "system" ? " selected" : ""}>سیستم</option>
+              <option value="light"${ui.theme === "light" ? " selected" : ""}>روشن</option>
+              <option value="dark"${ui.theme === "dark" ? " selected" : ""}>تاریک</option>
             </select></label>
           </div>
           <p class="mu">تغییر زبان رابط فعلاً در حال تکمیل است؛ تقویم انتخابی در نمایش تاریخ‌ها اعمال می‌شود.</p>
@@ -2706,7 +2726,7 @@ const pages = {
       <section class="card"><header class="card-head"><div><h3>نمایش</h3><small>واحد پول و تم</small></div></header>
         <div class="form-grid">
           <label>واحد نمایش<select onchange="A.cur(this.value)">${displayUnits().map((unit) => `<option value="${E(unit)}"${S.cur === unit ? " selected" : ""}>${E(unit)}</option>`).join("")}</select></label>
-          <label>تم<select onchange="A.themeChoice(this.value)"><option value="light"${ui.theme !== "dark" ? " selected" : ""}>روشن</option><option value="dark"${ui.theme === "dark" ? " selected" : ""}>تاریک</option></select></label>
+          <label>تم<select onchange="A.themeChoice(this.value)"><option value="system"${ui.theme === "system" ? " selected" : ""}>سیستم</option><option value="light"${ui.theme === "light" ? " selected" : ""}>روشن</option><option value="dark"${ui.theme === "dark" ? " selected" : ""}>تاریک</option></select></label>
         </div>
         <p class="mu">تبدیل ارز انجام نمی‌شود؛ همهٔ مبالغ با یک واحد نگهداری می‌شوند.</p>
       </section>
@@ -2781,16 +2801,22 @@ const takeFlash = () => {
   return `<div class="flash" role="status">${E(message)}</div>`;
 };
 
+const themePreferenceLabel = () =>
+  ui.theme === "dark" ? "تاریک" : ui.theme === "light" ? "روشن" : "سیستم";
 const themeButtonHtml = () =>
   ui.theme === "dark"
     ? '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>'
-    : '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8z"/></svg>';
+    : ui.theme === "light"
+      ? '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8z"/></svg>'
+      : '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
 
 const userLabel = () =>
   Cloud.status === "in" ? E(Cloud.user.first_name || Cloud.user.username) : "مهمان";
 
+const brandLogoHtml = (compact = false) => `<span class="brand-logo${compact ? " compact" : ""}"><img src="/legacy/brand/dara-symbol-128.png" width="32" height="32" alt="" /><span class="brand-wordmark">DARA</span></span>`;
+
 const drawerHtml = () => `<div class="drawer-head">
-  <div class="brand">دارا<small>مدیریت مالی شخصی</small></div>
+  <div class="brand">${brandLogoHtml()}<small>مدیریت مالی شخصی</small></div>
   <button class="icon-btn" type="button" onclick="A.toggleNav()" aria-label="بستن منو">✕</button>
 </div>
 <div class="drawer-scroll">
@@ -2806,7 +2832,7 @@ const drawerHtml = () => `<div class="drawer-head">
 <div class="drawer-foot">
   <div class="drawer-user"><span class="avatar">${E(userLabel().slice(0, 1))}</span><div><b>${userLabel()}</b><small>${Cloud.status === "in" ? "حساب متصل" : "حالت مهمان"}</small></div></div>
   <div class="drawer-actions">
-    <button class="btn btn-ghost" type="button" onclick="A.theme()">${themeButtonHtml()}<span>${ui.theme === "dark" ? "حالت روشن" : "حالت تاریک"}</span></button>
+    <button class="btn btn-ghost" type="button" onclick="A.theme()" title="تم را عوض کنید">${themeButtonHtml()}<span>تم: ${themePreferenceLabel()}</span></button>
     ${
       Cloud.status === "in"
         ? '<button class="btn btn-ghost" type="button" onclick="A.logout()">خروج</button>'
@@ -2818,10 +2844,10 @@ const drawerHtml = () => `<div class="drawer-head">
 const topbarHtml = () => `<button class="icon-btn menu-btn" type="button" data-menu-button onclick="A.toggleNav()" aria-label="باز کردن منو" aria-expanded="${ui.navOpen}">
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
   </button>
-  <div class="topbar-title"><small>دارا</small><span class="topbar-title-text">${E(PAGE_TITLES[ui.page] || "داشبورد")}</span></div>
+  <div class="topbar-title"><span class="topbar-brand">${brandLogoHtml(true)}</span><span class="topbar-title-text">${E(PAGE_TITLES[ui.page] || "داشبورد")}</span></div>
   <div class="topbar-actions">
     <button class="btn btn-primary" type="button" onclick="A.tx()">+ تراکنش</button>
-    <button class="icon-btn" type="button" onclick="A.theme()" aria-label="تغییر تم">${themeButtonHtml()}</button>
+    <button class="icon-btn" type="button" onclick="A.theme()" aria-label="تم: ${themePreferenceLabel()}" title="تم: ${themePreferenceLabel()}">${themeButtonHtml()}</button>
   </div>`;
 function R() {
   window.DARA_IS_AUTHENTICATED = Cloud.status === "in";

@@ -315,3 +315,76 @@ $env:DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/postgres"
 $env:ADMIN_USERNAME="نام-کاربری-موجود"
 npm.cmd run admin:grant --workspace=apps/api
 ```
+
+## فاز ۱۷ — هویت بصری Dara، Design Tokens و تم سیستم
+
+**تاریخ:** ۱۴۰۵/۰۹/۰۹ (2026-11-30)
+
+### هویت و پالت
+
+- پالت رسمی روی کل legacy اعمال شد: Forest `#064E3B`، Emerald `#059669`، Neon `#05E64D`، Bright `#06E64E`، Deep `#082410`، Mint `#DCFCE7`.
+- پالت Light: Background `#FFFFFF`، Surface `#F5F6F5`، Elevated `#FFFFFF`، Border `#E0E0E0`، Text `#14251D`، Success `#15803D`، Danger `#DC2626`، Warning `#D97706`، Info `#2563EB`.
+- پالت Dark: Background `#000000`، Surface `#111111`، Elevated `#1C1A1B`، Border `#333333`، Text `#FFFFFF`، Success/Neon `#05E64D`، Danger `#EF4444`، Warning `#FBBF24`، Info `#60A5FA`.
+- توکن‌های معنایی (`--color-*`) و aliasهای legacy (`--pri`, `--surface`, `--ink`, `--line`, ...) یک منبع حقیقت در انتهای `style.css`.
+- کارت‌ها، فرم‌ها، جدول‌ها، دیالوگ‌ها، ناوبری، دکمه‌ها، اسکرول‌بار، Auth و نمودارها با همین توکن‌ها هماهنگ شدند.
+- دکمهٔ اصلی Light: Forest با متن سفید؛ Dark: Neon با متن تیره؛ هالهٔ Neon فقط به‌صورت کنترل‌شده.
+
+### تم
+
+- سه حالت **System / Light / Dark**؛ پیش‌فرض محلی **System**.
+- اسکریپت inline قبل از CSS برای جلوگیری از flash، همراه با `theme-color` داینامیک.
+- listener `prefers-color-scheme` برای تغییر خودکار سیستم بدون reload.
+- ذخیرهٔ صریح انتخاب در `dara.theme`؛ «System» به Light/Dark دائمی تبدیل نمی‌شود.
+- چرخهٔ دکمهٔ تم: System → Light → Dark؛ انتخابگر کامل در تنظیمات و پروفایل.
+- `PATCH /api/me` مقدار `theme: system` را نیز می‌پذیرد (بدون تغییر schema دیتابیس).
+
+### لوگو و آیکون
+
+مسیر تولیدی: `apps/web/public/legacy/brand/`
+
+- نماد شفاف `dara-symbol.png` (512) و اندازه‌های 16/24/32/48/64/128/192.
+- تک‌رنگ: `dara-symbol-mono-forest.png`، `dara-symbol-mono-white.png`.
+- آیکون اپ: `dara-app-light-*.png` و `dara-app-dark-*.png` (16–512) و `apple-touch-icon.png` (180).
+- فاوآیکون: `favicon-16/32/48.png` با پس‌زمینهٔ Forest و نماد روشن برای خوانایی 16px.
+- لوگوی افقی: `dara-logo-horizontal-light.png` / `dark.png` (900×220).
+- `manifest.webmanifest` با آیکون‌های 192/512.
+- هدر، Drawer، Auth و Topbar از نماد + wordmark استفاده می‌کنند؛ در موبایل wordmark هدر پنهان و نماد تنها می‌ماند.
+
+> محدودیت: فایل‌های مرجع raster بودند؛ نماد به‌صورت PNG شفاف پاک‌سازی شد، نه SVG وکتور دست‌ساز. لوگوی افقی نیز از همان نماد + تایپوگرافی ساخته شده و wordmark وکتور اصلی نیست. هیچ asset موجودی overwrite نشد.
+
+### نمودارها
+
+- پالت نمودار: Income/Expense/Assets/Investments/Neutral/Comparison با توکن‌های Light/Dark.
+- محورها/شبکه/نقطه/خط/مساحت از توکن‌ها استفاده می‌کنند؛ رنگ Neon فقط برای تأکید و در Dark.
+- معناهای مالی (مثبت/منفی) تغییر نکرده‌اند.
+
+### دسترس‌پذیری (اندازه‌گیری‌شده)
+
+- Light body: `16:1`؛ Primary button: `9.72:1`؛ muted label: `4.8:1`.
+- Dark body: `21:1`؛ Primary button: `9.79:1`؛ muted label: `6.25:1`.
+- رنگ‌های muted روشن از `#94A3A0` به `#65766F` و muted تیره از `#737373` به `#8C8C8C` برای عبور از 4.5:1 تنظیم شدند.
+- `prefers-reduced-motion` رعایت می‌شود؛ focus ring تعریف شده است.
+
+### فایل‌های تغییرکرده/ایجادشده
+
+- `apps/web/public/legacy/app.js` (تم، لوگو، انتخابگر)
+- `apps/web/public/legacy/style.css` (Design System نهایی)
+- `apps/web/public/legacy/charts-core.js` (پالت نمودار)
+- `apps/web/public/legacy/index.html` و `apps/web/index.html` (favicon، manifest، script اولیه)
+- `apps/web/public/legacy/brand/*` (۳۷ فایل asset)
+- `docs/screenshots/dara-light-desktop.png`، `dara-dark-desktop.png`، `dara-dark-mobile.png`، `dara-light-auth.png`
+- screenshotهای مرجع در `docs/screenshots`
+
+### تست و Build
+
+- API: **۱۰۳ تست پاس**؛ Web: **۶**؛ Legacy: **۱۰۳**.
+- Playwright: **۲۹ تست پاس** (شامل تم سیستم/پایداری، پروفایل/ادمین و گروه‌بندی).
+- Typecheck API/Web: **۰ خطا**؛ Production build API/Web: **موفق**.
+- assetهای production از مسیر `/legacy/brand/` با ۲۰۰ سرو می‌شوند.
+
+### محدودیت‌ها
+
+- SVG وکتور رسمی لوگو تولید نشد؛ assetها PNG مشتق از مرجع تأییدشده‌اند.
+- بررسی visual regression خودکار و Lighthouse اجرا نشد؛ اسکرین‌شات‌های دستی ثبت شدند.
+- حالت System در سطح مرورگر/دستگاه ذخیره می‌شود؛ همگام‌سازی تم بین دستگاه‌ها اولویت این فاز نبود.
+- توکن‌های قدیمی در ابتدای CSS برای سازگاری باقی مانده‌اند؛ لایهٔ نهایی آن‌ها را override می‌کند.

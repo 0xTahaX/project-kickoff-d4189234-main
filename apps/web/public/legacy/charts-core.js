@@ -11,7 +11,7 @@
     );
   const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
   const fa = (value) => String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[digit]);
-  const COLORS = ["var(--g)", "var(--r)", "#4f6bed", "#b7791f", "#8b5cf6", "#0ea5a4", "#d97706", "#64748b"];
+  const COLORS = ["var(--chart-income)", "var(--chart-expense)", "var(--chart-comparison)", "var(--color-warning)", "var(--chart-assets)", "var(--chart-investments)", "var(--color-info)", "var(--chart-neutral)"];
 
   function empty(message = "داده‌ای برای نمایش وجود ندارد.") {
     return `<div class="chart-empty" role="status"><span>📊</span><p>${esc(message)}</p></div>`;

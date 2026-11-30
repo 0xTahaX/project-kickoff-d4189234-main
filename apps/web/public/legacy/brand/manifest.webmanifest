@@ -1,0 +1,32 @@
+{
+  "name": "Dara — مدیریت مالی شخصی",
+  "short_name": "Dara",
+  "description": "داشبورد مدیریت مالی شخصی دارا",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/legacy/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#064E3B",
+  "icons": [
+    {
+      "src": "/legacy/brand/dara-app-dark-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/legacy/brand/dara-app-dark-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/legacy/brand/dara-app-dark-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

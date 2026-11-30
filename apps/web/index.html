@@ -3,8 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f7f5" />
+    <meta name="theme-color" content="#FFFFFF" id="themeColor" />
     <title>دارا | مدیریت مالی شخصی</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/legacy/brand/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/legacy/brand/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/legacy/brand/apple-touch-icon.png" />
+    <link rel="manifest" href="/legacy/brand/manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("dara.theme");
+          var pref = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+          var resolved = pref === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.dataset.themePreference = pref;
+        } catch (_) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />

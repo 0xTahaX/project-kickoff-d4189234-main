@@ -122,7 +122,7 @@ export const profileSchema = z
     children_count: z.number().int().min(0).max(20).nullable().optional(),
     calendar: z.enum(["jalali", "gregory"]).optional(),
     time_zone: z.string().trim().max(64).optional(),
-    theme: z.enum(["light", "dark"]).optional(),
+    theme: z.enum(["system", "light", "dark"]).optional(),
     onboarding_step: z.number().int().min(0).max(5).optional(),
     onboarding_completed: z.boolean().optional(),
   })

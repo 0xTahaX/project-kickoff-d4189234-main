@@ -1406,3 +1406,404 @@ dialog::backdrop { background: rgba(9, 18, 27, .5); backdrop-filter: blur(2px); 
 
 .onboarding-progress { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
 .onboarding-progress span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .2s ease; }
+
+/* ==========================================================================
+   Dara 2026 brand system — Modern Fintech + selective neo-brutalist accents
+   This final layer is the single source of truth; legacy aliases map onto it.
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  --color-primary: #064e3b;
+  --color-primary-hover: #043b2d;
+  --color-secondary: #059669;
+  --color-accent: #05e64d;
+  --color-accent-hover: #04c943;
+  --color-background: #ffffff;
+  --color-surface: #f5f6f5;
+  --color-surface-secondary: #eef2ef;
+  --color-surface-elevated: #ffffff;
+  --color-border: #e0e0e0;
+  --color-border-strong: #cbd5ce;
+  --color-text-primary: #14251d;
+  --color-text-secondary: #64748b;
+  --color-text-muted: #65766f;
+  --color-success: #15803d;
+  --color-success-background: #dcfce7;
+  --color-danger: #dc2626;
+  --color-danger-background: #fee2e2;
+  --color-warning: #d97706;
+  --color-warning-background: #fef3c7;
+  --color-info: #2563eb;
+  --color-info-background: #dbeafe;
+
+  --chart-income: #15803d;
+  --chart-expense: #dc2626;
+  --chart-assets: #059669;
+  --chart-investments: #22c55e;
+  --chart-neutral: #64748b;
+  --chart-comparison: #2563eb;
+  --chart-line: #064e3b;
+  --chart-dot: #059669;
+  --chart-area: rgba(6, 78, 59, 0.12);
+
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-xs: 8px;
+  --shadow-sm: 0 1px 2px rgba(3, 18, 12, 0.05);
+  --shadow-md: 0 12px 32px rgba(3, 18, 12, 0.08);
+  --shadow-lg: 0 24px 70px rgba(3, 18, 12, 0.12);
+  --focus-ring: 0 0 0 3px rgba(5, 230, 77, 0.38);
+  --transition-fast: 140ms ease;
+  --transition-base: 220ms ease;
+
+  /* Legacy aliases — keeps every existing legacy component on the new palette. */
+  --pri: var(--color-primary);
+  --pri-2: var(--color-secondary);
+  --pri-soft: var(--color-success-background);
+  --accent: var(--color-accent);
+  --accent-soft: var(--color-success-background);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-secondary);
+  --surface-elevated: var(--color-surface-elevated);
+  --ink: var(--color-text-primary);
+  --muted: var(--color-text-secondary);
+  --muted-2: var(--color-text-muted);
+  --line: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --danger: var(--color-danger);
+  --danger-soft: var(--color-danger-background);
+  --warn: var(--color-warning);
+  --warn-soft: var(--color-warning-background);
+  --bg: var(--color-background);
+  --cd: var(--color-surface);
+  --tx: var(--color-text-primary);
+  --mu: var(--color-text-secondary);
+  --bd: var(--color-border);
+  --g: var(--color-success);
+  --gs: var(--color-success-background);
+  --r: var(--color-danger);
+  --rs: var(--color-danger-background);
+  --w: var(--color-warning);
+  --ws: var(--color-warning-background);
+  --info: var(--color-info);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #05e64d;
+  --color-primary-hover: #04c943;
+  --color-secondary: #34d399;
+  --color-accent: #06e64e;
+  --color-accent-hover: #04c943;
+  --color-background: #000000;
+  --color-surface: #111111;
+  --color-surface-secondary: #151515;
+  --color-surface-elevated: #1c1a1b;
+  --color-border: #333333;
+  --color-border-strong: #454545;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #a3a3a3;
+  --color-text-muted: #8c8c8c;
+  --color-success: #05e64d;
+  --color-success-background: #082410;
+  --color-danger: #ef4444;
+  --color-danger-background: #3b1717;
+  --color-warning: #fbbf24;
+  --color-warning-background: #382d12;
+  --color-info: #60a5fa;
+  --color-info-background: #12243c;
+
+  --chart-income: #05e64d;
+  --chart-expense: #ef4444;
+  --chart-assets: #34d399;
+  --chart-investments: #06e64e;
+  --chart-neutral: #a3a3a3;
+  --chart-comparison: #60a5fa;
+  --chart-line: #05e64d;
+  --chart-dot: #05e64d;
+  --chart-area: rgba(5, 230, 77, 0.18);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 80px rgba(0, 0, 0, 0.6);
+  --focus-ring: 0 0 0 3px rgba(5, 230, 77, 0.32);
+
+  --pri: var(--color-primary);
+  --pri-2: var(--color-secondary);
+  --pri-soft: #082410;
+  --accent: var(--color-accent);
+  --accent-soft: #082410;
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-secondary);
+  --surface-elevated: var(--color-surface-elevated);
+  --ink: var(--color-text-primary);
+  --muted: var(--color-text-secondary);
+  --muted-2: var(--color-text-muted);
+  --line: var(--color-border);
+  --line-strong: var(--color-border-strong);
+  --danger: var(--color-danger);
+  --danger-soft: var(--color-danger-background);
+  --warn: var(--color-warning);
+  --warn-soft: var(--color-warning-background);
+  --bg: var(--color-background);
+  --cd: var(--color-surface);
+  --tx: var(--color-text-primary);
+  --mu: var(--color-text-secondary);
+  --bd: var(--color-border);
+  --g: var(--color-success);
+  --gs: var(--color-success-background);
+  --r: var(--color-danger);
+  --rs: var(--color-danger-background);
+  --w: var(--color-warning);
+  --ws: var(--color-warning-background);
+  --info: var(--color-info);
+}
+
+html { background: var(--color-background); }
+body {
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  transition: background-color var(--transition-base), color var(--transition-base);
+}
+::selection { background: var(--color-accent); color: #082410; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Brand logo */
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.brand-logo img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 2px 8px rgba(5, 230, 77, 0.12));
+}
+.brand-wordmark {
+  font-family: Vazirmatn, Tahoma, sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  color: var(--color-text-primary);
+}
+.brand-logo.compact img { width: 26px; height: 26px; }
+.auth-brand {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 18px;
+}
+.auth-brand .brand-logo img { width: 44px; height: 44px; }
+.auth-brand .brand-wordmark { font-size: 22px; }
+.drawer-head .brand { gap: 4px; }
+.drawer-head .brand small { margin-top: 6px; }
+
+/* Surfaces and hierarchy */
+.card,
+.kpi-card,
+.chart-card,
+.auth-panel,
+.asset-form,
+dialog {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.card:hover { border-color: var(--color-border-strong); }
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .chart-card,
+:root[data-theme="dark"] .auth-panel {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+:root[data-theme="dark"] dialog,
+:root[data-theme="dark"] .modal-content {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+}
+.topbar {
+  background: color-mix(in srgb, var(--color-background) 88%, transparent);
+  border-bottom-color: var(--color-border);
+}
+.drawer {
+  background: var(--color-surface);
+  border-inline-end: 1px solid var(--color-border);
+}
+:root[data-theme="dark"] .drawer {
+  background: #0b0b0b;
+  border-inline-end-color: var(--color-border);
+}
+.drawer-head { border-bottom-color: var(--color-border); }
+.drawer-foot { border-top-color: var(--color-border); }
+.nav-title { color: var(--color-text-muted); }
+.nav-item { color: var(--color-text-secondary); border-radius: var(--radius-sm); }
+.nav-item:hover { background: var(--color-surface-secondary); color: var(--color-text-primary); }
+.nav-item.on {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+  color: var(--color-text-primary);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+:root[data-theme="dark"] .nav-item.on {
+  background: #082410;
+  color: var(--color-accent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+:root[data-theme="dark"] .nav-item.on .ico { color: var(--color-accent); }
+
+/* Buttons: restrained neo-brutalist confidence */
+.btn,
+.btn-primary,
+.btn-ghost,
+button.b,
+button.pri {
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast),
+    color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+.btn-primary,
+button.pri {
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+.btn-primary:hover,
+button.pri:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+.btn-primary:active,
+button.pri:active { transform: translateY(1px); }
+:root[data-theme="dark"] .btn-primary,
+:root[data-theme="dark"] button.pri {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #082410;
+  box-shadow: 0 0 0 1px rgba(5, 230, 77, 0.3), 0 6px 24px rgba(5, 230, 77, 0.16);
+}
+:root[data-theme="dark"] .btn-primary:hover,
+:root[data-theme="dark"] button.pri:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+.btn-ghost,
+button.b {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+}
+.btn-ghost:hover,
+button.b:hover {
+  background: var(--color-surface-secondary);
+  border-color: var(--color-border-strong);
+}
+:root[data-theme="dark"] .btn-ghost,
+:root[data-theme="dark"] button.b {
+  background: var(--color-surface-secondary);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+.btn:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible { box-shadow: var(--focus-ring); }
+
+/* Forms */
+input,
+select,
+textarea {
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  border-radius: var(--radius-xs);
+}
+input::placeholder,
+textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
+input:focus,
+select:focus,
+textarea:focus { border-color: var(--color-accent); outline: none; }
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  background: var(--color-surface-secondary);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+label { color: var(--color-text-secondary); }
+
+/* Tables */
+table { color: var(--color-text-primary); }
+th {
+  background: var(--color-surface-secondary);
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border-strong);
+}
+td { border-bottom-color: var(--color-border); }
+tbody tr:hover { background: color-mix(in srgb, var(--color-accent) 5%, transparent); }
+
+/* Financial semantics */
+.pos, .delta.good, .amount-positive { color: var(--color-success) !important; }
+.neg, .delta.bad, .amount-negative { color: var(--color-danger) !important; }
+:root[data-theme="dark"] .pos,
+:root[data-theme="dark"] .delta.good { color: var(--color-accent) !important; text-shadow: 0 0 18px rgba(5, 230, 77, 0.16); }
+.badge-income { background: var(--color-success-background); color: var(--color-success); }
+.badge-expense { background: var(--color-danger-background); color: var(--color-danger); }
+.badge-transfer { background: var(--color-info-background); color: var(--color-info); }
+.kpi-card b { letter-spacing: -0.02em; }
+.kpi-card .kpi-hint { color: var(--color-text-muted); }
+
+/* Charts */
+.chart-grid { stroke: var(--color-border); }
+.chart-axis { fill: var(--color-text-muted); }
+.chart-line { stroke: var(--chart-line); }
+.chart-area { fill: var(--chart-area); }
+.chart-dot { fill: var(--chart-dot); }
+.donut-total { fill: var(--color-text-secondary); }
+.donut-value { fill: var(--color-text-primary); }
+.donut-legend li { border-color: var(--color-border); }
+:root[data-theme="dark"] .chart-area { fill: color-mix(in srgb, var(--color-accent) 22%, transparent); }
+:root[data-theme="dark"] .chart-line { stroke: var(--chart-line); }
+
+/* Auth surface */
+.auth-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 88% 8%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 28%),
+    radial-gradient(circle at 8% 92%, color-mix(in srgb, var(--color-secondary) 10%, transparent), transparent 30%),
+    var(--color-background);
+}
+.auth-page .card,
+.auth-page .auth-panel { background: var(--color-surface-elevated); }
+:root[data-theme="dark"] .auth-page .card,
+:root[data-theme="dark"] .auth-page .auth-panel { background: var(--color-surface-elevated); }
+
+/* Scrollbars */
+* { scrollbar-color: var(--color-border-strong) var(--color-background); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--color-background); }
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 999px;
+  border: 2px solid var(--color-background);
+}
+
+/* Respect motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+.topbar-brand { display: inline-flex; align-items: center; }
+.topbar-brand .brand-logo img { width: 22px; height: 22px; }
+.topbar-brand .brand-wordmark { font-size: 12px; letter-spacing: 0.14em; }
+@media (max-width: 640px) {
+  .topbar-brand .brand-wordmark { display: none; }
+  .topbar-brand .brand-logo { gap: 0; }
+}
+
+:root[data-theme="dark"] .drawer-user .avatar { color: #082410; }
+:root[data-theme="dark"] .brand { color: var(--color-text-primary); }
