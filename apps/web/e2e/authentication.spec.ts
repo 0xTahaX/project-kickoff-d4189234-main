@@ -1183,7 +1183,7 @@ test("installment create and payment forms send server-safe amounts", async ({ p
   expect(createBody.total_amount).toBe("12000000");
   expect(createBody.down_payment).toBe("2000000");
   expect(createBody.down_payment_account_id).toBe("a1");
-  await expect(page.getByText("لپ‌تاپ", { exact: true })).toBeVisible();
+  await expect(page.locator(".inst-plan h3").filter({ hasText: "لپ‌تاپ" })).toBeVisible();
 
   await page.getByRole("button", { name: "جزئیات" }).click();
   await page.getByRole("button", { name: "ثبت پرداخت" }).first().click();

@@ -348,6 +348,7 @@ const PAGE_ICONS = {
   set: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   admin: '<path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
 };
 const navIcon = (key) =>
   `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PAGE_ICONS[key] || PAGE_ICONS.dash}</svg>`;
@@ -407,7 +408,8 @@ let ui = {
   q: "",
   flash: "",
   theme: initialTheme,
-  navOpen: window.innerWidth >= 1024,
+  navOpen: window.innerWidth > 1100,
+  navCollapsed: false,
   txLimit: 100,
   inst: { data: null, loading: false, error: "", selectedId: "", includeArchived: false },
   savingsView: "detailed",
@@ -415,6 +417,7 @@ let ui = {
   fc: "",
   fa: "",
 };
+let desktopNavMode = window.innerWidth > 1100;
 const cn = (id) => (S.cats.find((c) => c.id === id) || { name: "—" }).name,
   an = (id) => (S.accounts.find((a) => a.id === id) || { name: "—" }).name;
 // ایموجی هدف/دسته: انتخاب کاربر یا پیش‌فرض متناسب با نام.
@@ -1208,7 +1211,7 @@ const A = {
   },
   nav: (p) => {
     ui.page = p;
-    if (window.innerWidth < 1024) ui.navOpen = false;
+    if (window.innerWidth <= 1100) ui.navOpen = false;
     R();
     scrollTo(0, 0);
   },
@@ -1216,9 +1219,25 @@ const A = {
     ui.navOpen = !ui.navOpen;
     document.body.classList.toggle("nav-open", ui.navOpen);
     const backdrop = $("drawerBackdrop");
-    if (backdrop) backdrop.hidden = !ui.navOpen || window.innerWidth >= 1024;
+    if (backdrop) backdrop.hidden = !ui.navOpen || window.innerWidth > 1100;
     const button = document.querySelector("[data-menu-button]");
     if (button) button.setAttribute("aria-expanded", String(ui.navOpen));
+    const moreButton = document.querySelector(".mobile-nav-more");
+    if (moreButton) moreButton.setAttribute("aria-expanded", String(ui.navOpen));
+  },
+  collapseNav: () => {
+    ui.navCollapsed = !ui.navCollapsed;
+    document.body.classList.toggle("nav-collapsed", ui.navCollapsed);
+    const button = document.querySelector("[data-collapse-button]");
+    if (button) {
+      button.setAttribute("aria-expanded", String(!ui.navCollapsed));
+      button.setAttribute("aria-label", ui.navCollapsed ? "باز کردن نوار کناری" : "جمع کردن نوار کناری");
+      button.title = button.getAttribute("aria-label");
+      button.querySelector("path")?.setAttribute(
+        "d",
+        ui.navCollapsed ? "m9 18 6-6-6-6" : "m15 18-6-6 6-6",
+      );
+    }
   },
   theme: () => {
     const order = ["system", "light", "dark"];
@@ -3159,46 +3178,65 @@ const userLabel = () =>
   Cloud.status === "in" ? E(Cloud.user.first_name || Cloud.user.username) : "مهمان";
 
 const brandLogoHtml = (compact = false) => `<span class="brand-logo${compact ? " compact" : ""}"><img src="/legacy/brand/dara-symbol-128.png" width="32" height="32" alt="" /><span class="brand-wordmark">DARA</span></span>`;
+const brandHomeHtml = (compact = false, className = "") =>
+  `<button class="brand-home${className ? ` ${className}` : ""}" type="button" onclick="A.nav('dash')" aria-label="رفتن به داشبورد" title="داشبورد">${brandLogoHtml(compact)}</button>`;
+const navItemHtml = ([key, label], className = "nav-item") =>
+  `<button class="${className}${ui.page === key ? " on" : ""}" type="button" onclick="A.nav('${key}')" aria-label="${label}" title="${label}"${ui.page === key ? ' aria-current="page"' : ""}>${navIcon(key)}<span>${label}</span></button>`;
 
 const drawerHtml = () => `<div class="drawer-head">
-  <div class="brand">${brandLogoHtml()}<small>مدیریت مالی شخصی</small></div>
-  <button class="icon-btn" type="button" onclick="A.toggleNav()" aria-label="بستن منو">✕</button>
+  ${brandHomeHtml(false, "drawer-brand")}
+  <button class="icon-btn sidebar-collapse" type="button" data-collapse-button onclick="A.collapseNav()" aria-expanded="${!ui.navCollapsed}" aria-label="${ui.navCollapsed ? "باز کردن نوار کناری" : "جمع کردن نوار کناری"}" title="${ui.navCollapsed ? "باز کردن نوار کناری" : "جمع کردن نوار کناری"}">
+    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ui.navCollapsed ? "m9 18 6-6-6-6" : "m15 18-6-6 6-6"}"/></svg>
+  </button>
+  <button class="icon-btn drawer-close" type="button" onclick="A.toggleNav()" aria-label="بستن منو">✕</button>
 </div>
 <div class="drawer-scroll">
   ${navGroups().map(
     (group) => `<div class="nav-group"><p class="nav-title">${group.title}</p>${group.items
-      .map(
-        ([key, label]) =>
-          `<button class="nav-item${ui.page === key ? " on" : ""}" type="button" onclick="A.nav('${key}')"${ui.page === key ? ' aria-current="page"' : ""}>${navIcon(key)}<span>${label}</span></button>`,
-      )
+      .map((item) => navItemHtml(item))
       .join("")}</div>`,
   ).join("")}
 </div>
 <div class="drawer-foot">
-  <div class="drawer-user"><span class="avatar">${E(userLabel().slice(0, 1))}</span><div><b>${userLabel()}</b><small>${Cloud.status === "in" ? "حساب متصل" : "حالت مهمان"}</small></div></div>
-  <div class="drawer-actions">
-    <button class="btn btn-ghost" type="button" onclick="A.theme()" title="تم را عوض کنید">${themeButtonHtml()}<span>تم: ${themePreferenceLabel()}</span></button>
-    ${
-      Cloud.status === "in"
-        ? '<button class="btn btn-ghost" type="button" onclick="A.logout()">خروج</button>'
-        : '<button class="btn btn-ghost" type="button" onclick="A.openAccount()">ورود / ساخت حساب</button>'
-    }
-  </div>
+  <details class="profile-menu">
+    <summary class="drawer-user">
+      <span class="avatar">${E(userLabel().slice(0, 1))}</span>
+      <span class="profile-label"><b>${userLabel()}</b><small>${Cloud.status === "in" ? "حساب متصل" : "حالت مهمان"}</small></span>
+      <svg class="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+    </summary>
+    <div class="profile-dropdown">
+      <button class="profile-action" type="button" onclick="A.nav('profile')">${navIcon("profile")}<span>پروفایل</span></button>
+      <button class="profile-action" type="button" onclick="A.theme()">${themeButtonHtml()}<span>تم: ${themePreferenceLabel()}</span></button>
+      ${
+        Cloud.status === "in"
+          ? '<button class="profile-action" type="button" onclick="A.logout()"><span class="profile-action-icon">↪</span><span>خروج از حساب</span></button>'
+          : '<button class="profile-action" type="button" onclick="A.openAccount()"><span class="profile-action-icon">↗</span><span>ورود / ساخت حساب</span></button>'
+      }
+    </div>
+  </details>
 </div>`;
 
-const topbarHtml = () => `<button class="icon-btn menu-btn" type="button" data-menu-button onclick="A.toggleNav()" aria-label="باز کردن منو" aria-expanded="${ui.navOpen}">
+const topbarHtml = () => `${brandHomeHtml(true, "topbar-brand")}
+  <button class="icon-btn menu-btn" type="button" data-menu-button onclick="A.toggleNav()" aria-label="باز کردن منو" aria-expanded="${ui.navOpen}">
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
   </button>
-  <div class="topbar-title"><span class="topbar-brand">${brandLogoHtml(true)}</span><span class="topbar-title-text">${E(PAGE_TITLES[ui.page] || "داشبورد")}</span></div>
+  <div class="topbar-title"><span class="topbar-title-text">${E(PAGE_TITLES[ui.page] || "داشبورد")}</span></div>
   <div class="topbar-actions">
     <button class="btn btn-primary" type="button" onclick="A.tx()">+ تراکنش</button>
     <button class="icon-btn" type="button" onclick="A.theme()" aria-label="تم: ${themePreferenceLabel()}" title="تم: ${themePreferenceLabel()}">${themeButtonHtml()}</button>
   </div>`;
+const mobileNavHtml = () => `<div class="mobile-nav-items">
+  ${[["dash", "خانه"], ["tx", "تراکنش‌ها"], ["accounts", "حساب‌ها"], ["goals", "اهداف"]]
+    .map((item) => navItemHtml(item, "mobile-nav-item"))
+    .join("")}
+  <button class="mobile-nav-item mobile-nav-more" type="button" onclick="A.toggleNav()" aria-label="بیشتر" aria-expanded="${ui.navOpen}"${ui.navOpen ? ' aria-current="true"' : ""}>${navIcon("more")}<span>بیشتر</span></button>
+</div>`;
 function R() {
   window.DARA_IS_AUTHENTICATED = Cloud.status === "in";
   if (Cloud.status !== "in" && Cloud.status !== "guest") {
     $("nav").innerHTML = "";
     $("topbar").hidden = true;
+    $("mobileNav").hidden = true;
     $("m").innerHTML = authPage();
     enhanceMoneyInputs($("m"));
     return;
@@ -3210,8 +3248,14 @@ function R() {
   window.DARA_MONEY = M;
   window.DARA_CATEGORY_NAME = cn;
   document.body.classList.toggle("nav-open", ui.navOpen);
+  document.body.classList.toggle("nav-collapsed", ui.navCollapsed);
   const backdrop = $("drawerBackdrop");
-  if (backdrop) backdrop.hidden = !ui.navOpen || window.innerWidth >= 1024;
+  if (backdrop) backdrop.hidden = !ui.navOpen || window.innerWidth > 1100;
+  const mobileNav = $("mobileNav");
+  if (mobileNav) {
+    mobileNav.hidden = false;
+    mobileNav.innerHTML = mobileNavHtml();
+  }
   const topbar = $("topbar");
   if (topbar) {
     topbar.hidden = false;
@@ -3247,7 +3291,17 @@ document.addEventListener("click", (event) => {
 window.DARA_RENDER = R;
 document.getElementById("drawerBackdrop")?.addEventListener("click", () => A.toggleNav());
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && ui.navOpen && window.innerWidth < 1024) A.toggleNav();
+  if (event.key === "Escape" && ui.navOpen && window.innerWidth <= 1100) {
+    A.toggleNav();
+    document.querySelector("[data-menu-button]")?.focus();
+  }
+});
+window.addEventListener("resize", () => {
+  const nextDesktopMode = window.innerWidth > 1100;
+  if (nextDesktopMode === desktopNavMode) return;
+  desktopNavMode = nextDesktopMode;
+  ui.navOpen = nextDesktopMode;
+  R();
 });
 if (new URLSearchParams(location.search).get("preview") === "1") {
   Cloud.status = "guest";
